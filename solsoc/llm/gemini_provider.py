@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from solsoc.llm.base import LLMProvider
 from solsoc.triage.models import Alert, TriageResult
-from solsoc.triage.prompt import SYSTEM_PROMPT, build_user_prompt
+from solsoc.triage.prompt import SYSTEM_PROMPT
 
 
 class GeminiProvider(LLMProvider):
@@ -18,7 +18,7 @@ class GeminiProvider(LLMProvider):
 
     def triage(self, alert: Alert) -> TriageResult:
         try:
-            response = self.model.generate_content(build_user_prompt(alert))
+            response = self.model.generate_content(self._build_prompt(alert))
             raw_text = response.text or ""
             return self._parse_response(alert, raw_text)
         except Exception as exc:

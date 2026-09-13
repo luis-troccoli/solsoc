@@ -122,7 +122,7 @@ _TEMPLATE = """<!DOCTYPE html>
             {% endif %}
           </td>
           <td><span class="mitre">{{ r.mitre_technique or "—" }}</span></td>
-          <td><span class="reason">{{ r.reason }}</span></td>
+          <td><span class="reason">{{ r.reason }}</span>{% if r.reasoning %}<br><small style="color:#888;font-size:11px">{{ r.reasoning }}</small>{% endif %}</td>
           <td><span class="action">{{ r.recommended_action }}</span></td>
         </tr>
         {% endfor %}

@@ -11,7 +11,7 @@ load_dotenv()
 PROVIDERS = ("anthropic", "openai", "gemini")
 
 
-def get_provider(name: str) -> LLMProvider:
+def get_provider(name: str, context: str | None = None) -> LLMProvider:
     """Instantiate and return the requested LLM provider."""
     name = name.lower()
 
@@ -20,26 +20,37 @@ def get_provider(name: str) -> LLMProvider:
         api_key = os.getenv("ANTHROPIC_API_KEY", "")
         if not api_key:
             raise ValueError("ANTHROPIC_API_KEY is not set. Add it to your .env file.")
-        return AnthropicProvider(api_key=api_key)
+        provider = AnthropicProvider(api_key=api_key)
 
     elif name == "openai":
         from solsoc.llm.openai_provider import OpenAIProvider
         api_key = os.getenv("OPENAI_API_KEY", "")
         if not api_key:
             raise ValueError("OPENAI_API_KEY is not set. Add it to your .env file.")
-        return OpenAIProvider(api_key=api_key)
+        provider = OpenAIProvider(api_key=api_key)
 
     elif name == "gemini":
         from solsoc.llm.gemini_provider import GeminiProvider
         api_key = os.getenv("GEMINI_API_KEY", "")
         if not api_key:
             raise ValueError("GEMINI_API_KEY is not set. Add it to your .env file.")
-        return GeminiProvider(api_key=api_key)
+        provider = GeminiProvider(api_key=api_key)
 
     else:
         raise ValueError(
             f"Unknown provider '{name}'. Choose from: {', '.join(PROVIDERS)}"
         )
+
+    # Inject organization context — CLI flag overrides config file
+    if context:
+        provider.context = context
+    else:
+        from solsoc.config_wizard import build_context_string
+        ctx = build_context_string()
+        if ctx:
+            provider.context = ctx
+
+    return provider
 
 
 def get_wazuh_integration(

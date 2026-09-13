@@ -13,6 +13,7 @@ def _make_result(**kwargs) -> TriageResult:
         reason="Test reason",
         recommended_action="Test action",
         confidence_score=85,
+        reasoning="Test reasoning.",
         mitre_technique="T1110 - Brute Force",
         provider="test",
     )

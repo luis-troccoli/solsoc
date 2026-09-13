@@ -22,10 +22,13 @@ def run_triage(
     alerts: list[Alert],
     provider: LLMProvider,
     batch_size: int = 10,
+    siem: str | None = None,
+    save_to_db: bool = True,
 ) -> TriageReport:
     """
     Run triage on a list of alerts using the given LLM provider.
     Processes alerts in batches of batch_size to avoid rate-limit bursts.
+    Automatically saves results to SQLite unless save_to_db=False.
     """
     results: list[TriageResult] = []
     batches = list(_chunks(alerts, batch_size))
@@ -41,7 +44,6 @@ def run_triage(
             f"Triaging {len(alerts)} alert(s) via {provider.name}...",
             total=len(alerts),
         )
-
         for batch in batches:
             for alert in batch:
                 result = provider.triage(alert)
@@ -52,7 +54,7 @@ def run_triage(
     false_positives = sum(1 for r in results if r.verdict == "FALSE_POSITIVE")
     needs_review = sum(1 for r in results if r.verdict == "NEEDS_REVIEW")
 
-    return TriageReport(
+    report = TriageReport(
         total=len(results),
         true_positives=true_positives,
         false_positives=false_positives,
@@ -60,3 +62,12 @@ def run_triage(
         results=results,
         provider=provider.name,
     )
+
+    if save_to_db and results:
+        try:
+            from solsoc.db.store import save_session
+            save_session(results, provider.name, siem=siem)
+        except Exception:
+            pass  # Never let DB errors break triage
+
+    return report

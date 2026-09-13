@@ -18,6 +18,7 @@ class MockProvider(LLMProvider):
             reason="Mock reason",
             recommended_action="Mock action",
             confidence_score=90,
+            reasoning="Mock reasoning step by step.",
             mitre_technique="T1110 - Brute Force",
             provider=self.name,
         )

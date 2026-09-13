@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from solsoc.llm.base import LLMProvider
 from solsoc.triage.models import Alert, TriageResult
-from solsoc.triage.prompt import SYSTEM_PROMPT, build_user_prompt
+from solsoc.triage.prompt import SYSTEM_PROMPT
 
 
 class OpenAIProvider(LLMProvider):
@@ -20,7 +20,7 @@ class OpenAIProvider(LLMProvider):
                 max_tokens=512,
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": build_user_prompt(alert)},
+                    {"role": "user", "content": self._build_prompt(alert)},
                 ],
             )
             raw_text = response.choices[0].message.content or ""

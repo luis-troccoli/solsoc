@@ -2,6 +2,8 @@
   <img src="assets/solsoc-logo.jpg" alt="SolSOC logo"/>
 </p>
 
+<h1 align="center">SolSOC</h1>
+
 <p align="center">
   <strong>AI-powered SOC alert triage. Cut through the noise, surface what matters.</strong>
 </p>
@@ -36,12 +38,25 @@ SolSOC brings the same capability to any team, for free, regardless of which SIE
 | Feature | Description |
 |---|---|
 | 🔍 Auto-detects format | Supports JSON and CSV — no flags needed for common exports |
-| 🏢 Multi-SIEM | Works with Wazuh, Splunk, Microsoft Sentinel, or any generic export |
+| 🏢 Context-aware triage | Organization context (industry, compliance, business hours) injected into every LLM prompt for more accurate verdicts |
+| 🧙 Onboarding wizard | Set up your org context once on first run — never asked again |
 | 🔌 Direct SIEM pull | `solsoc pull wazuh/sentinel/splunk` — fetch, triage, and report in one command |
 | 🤖 Multi-LLM | OpenAI, Anthropic (Claude), and Google Gemini — configurable per run |
+| 🧠 Reinforced prompt | Chain-of-thought reasoning, 4 few-shot examples (including ambiguous cases), temporal awareness, and anti-hallucination rules |
+| 🔍 Auditable reasoning | Every verdict includes a `reasoning` field showing the LLM's step-by-step thinking |
 | 📊 Structured verdicts | TRUE_POSITIVE / FALSE_POSITIVE / NEEDS_REVIEW with severity + reason + action |
-| 🎯 MITRE ATT&CK mapping | Each alert is mapped to the most specific ATT&CK technique |
+| 🎯 MITRE ATT&CK mapping | Each alert is mapped to the most specific ATT&CK sub-technique |
 | 📈 Confidence score | 0–100% confidence per verdict, color-coded in terminal output |
+| 🔎 Output filters | `--filter verdict=TP --filter severity=HIGH` — show only what matters |
+| 🕐 Time range filter | `--from "8:00am" --to "4:00pm"` — triage alerts from a specific window |
+| 🚫 `.solsocignore` | Skip alerts that are always noise in your environment |
+| 👁️ Interactive mode | `solsoc interactive` — review each LLM verdict one by one and override if needed |
+| 📅 Scheduled runs | `solsoc schedule` — automate triage via cron or Windows Task Scheduler |
+| 📊 Stats & history | `solsoc stats` — aggregated stats from all past sessions stored in SQLite |
+| 🔍 Alert explain | `solsoc explain <id>` — deep-dive investigation guide for any alert |
+| 🔔 Slack / Teams webhook | Auto-notify your team channel after every triage run |
+| 👁️ Live monitoring | `solsoc watch` — continuously monitor a SIEM and triage new alerts as they arrive |
+| 📋 Executive reports | `solsoc report --period daily/weekly` — shareable HTML summary for your manager |
 | 🖥️ Rich terminal output | Color-coded table with summary stats and progress bar |
 | 📄 JSON export | Machine-readable output for piping into scripts or SOAR playbooks |
 | 🌐 HTML report | Shareable visual report for your team or manager (`--format html`) |
@@ -112,6 +127,37 @@ Get your keys here:
 
 ## Usage
 
+### First run — onboarding wizard
+
+The first time you run any SolSOC command, a setup wizard appears:
+
+```
+Welcome to SolSOC! Let's set up your environment context.
+
+  Industry / sector: financial services
+  Organization size: 2000 employees
+  Infrastructure: Azure
+  Compliance frameworks: SOC 2, DORA
+  Business hours: 8:00am-6:00pm CET
+  Remote work policy: no
+  High-value assets: payment-server-*, db-prod-*
+
+✓ Configuration saved to ~/.solsoc/config.toml
+```
+
+Every question is optional — press Enter to skip. This context is injected into every triage prompt automatically. A 3am login means something very different in a "no remote work" bank than in a global tech company.
+
+```bash
+# Update your config anytime
+solsoc config
+
+# Show current config
+solsoc config --show
+
+# Override context for a single run
+solsoc triage alerts.json --context "healthcare, on-premise, 24/7 operations"
+```
+
 ### Basic triage
 
 ```bash
@@ -131,6 +177,183 @@ cat alerts.json | solsoc triage -
 solsoc triage alerts.json --provider anthropic   # default
 solsoc triage alerts.json --provider openai
 solsoc triage alerts.json --provider gemini
+```
+
+### Filter results
+
+```bash
+# Show only true positives
+solsoc triage alerts.json --filter verdict=TP
+
+# Show only critical and high severity (combine filters)
+solsoc triage alerts.json --filter verdict=TP --filter severity=HIGH
+
+# Short aliases work too
+solsoc triage alerts.json --filter verdict=FP
+solsoc triage alerts.json --filter severity=info
+
+# Works with pull too
+solsoc pull wazuh --filter verdict=TP --filter severity=CRITICAL
+```
+
+### Filter by time range
+
+```bash
+# Triage only alerts from this morning
+solsoc triage alerts.json --from "8:00am" --to "12:00pm"
+
+# Night shift
+solsoc pull wazuh --from "10:00pm" --to "6:00am"
+
+# Specific date + time
+solsoc triage alerts.json --from "2026-09-10 8:00am" --to "2026-09-10 4:00pm"
+
+# 24h format also works
+solsoc triage alerts.json --from "08:00" --to "16:00"
+```
+
+### Shift handoff — review what happened while you were away
+
+```bash
+# Just arrived? Triage everything from the last 15 hours
+solsoc pull wazuh --since 15h
+
+# Last 8 hours, only true positives
+solsoc pull sentinel --since 8h --filter verdict=TP
+
+# Last 30 minutes
+solsoc pull splunk --since 30m
+
+# Last 2 days
+solsoc pull wazuh --since 2d
+
+# Works with triage too (for file-based alerts with timestamps)
+solsoc triage alerts.json --since 8h
+```
+
+> **Tip:** For continuous monitoring during your shift, use `solsoc watch` instead — it polls the SIEM at a configurable interval and only processes new alerts since the last run.
+
+### Interactive triage
+
+```bash
+# Review each alert one by one — accept, reject, or override the LLM verdict
+solsoc interactive alerts.json
+
+# Save analyst decisions to a file
+solsoc interactive alerts.json --output session.json
+```
+
+Commands during interactive mode: `A` Accept · `R` Reject (FP) · `N` Needs review · `S` Skip · `Q` Quit
+
+### Suppress known noise with `.solsocignore`
+
+Create a `.solsocignore` file in your project directory:
+
+```
+# Skip AV updates — always noise in this environment
+title:"Antivirus definition update"
+
+# Skip successful logins from the jump host
+title:"User login success" source:jump-host-01
+
+# Skip a specific alert by ID
+id:wazuh-1748392500.56789
+```
+
+```bash
+# .solsocignore is applied automatically
+solsoc triage alerts.json
+
+# Skip ignore file for this run
+solsoc triage alerts.json --no-ignore
+```
+
+### Scheduled runs
+
+```bash
+# Run every 6 hours
+solsoc schedule add wazuh --interval 6h
+
+# Run at specific times daily (12h or 24h both work)
+solsoc schedule add sentinel --at "8:00am,8:00pm"
+solsoc schedule add splunk --at "08:00,14:00,20:00"
+
+# With webhook notification
+solsoc schedule add wazuh --interval 6h --webhook https://hooks.slack.com/...
+
+# With email notification
+solsoc schedule add sentinel --at "8:00am" --email security@company.com
+
+# List active schedules
+solsoc schedule list
+
+# Stop a schedule
+solsoc schedule stop wazuh
+solsoc schedule stop --all
+```
+
+### Stats
+
+```bash
+# All-time stats
+solsoc stats
+
+# Last 7 days
+solsoc stats --last 7
+
+# Filter by SIEM
+solsoc stats --siem wazuh
+solsoc stats --last 30 --siem sentinel
+```
+
+
+### Explain an alert
+
+```bash
+# First run triage and save results to JSON
+solsoc triage alerts.json --format json --output results.json
+
+# Then get a deep-dive explanation for any alert by ID
+solsoc explain wazuh-001 --from-file results.json
+solsoc explain sentinel-a1b2c3 --from-file results.json --provider openai
+```
+
+### Slack / Teams notifications
+
+```bash
+# Send a summary to your team channel after triage
+solsoc triage alerts.json --webhook https://hooks.slack.com/services/xxx
+
+# Or set it in .env and it runs automatically
+# SLACK_WEBHOOK_URL="https://hooks.slack.com/services/xxx"
+solsoc pull wazuh --limit 100
+
+# Works with pull too — auto-notifies on CRITICAL/HIGH TPs
+solsoc pull sentinel --webhook https://hooks.slack.com/services/xxx
+```
+
+### Live monitoring
+
+```bash
+# Monitor Wazuh and triage new alerts every 60 seconds
+solsoc watch wazuh --interval 60
+
+# With Slack notifications for critical findings
+solsoc watch sentinel --interval 120 --webhook https://hooks.slack.com/services/xxx
+
+# Custom interval and provider
+solsoc watch splunk --interval 30 --provider openai
+```
+
+### Executive reports
+
+```bash
+# Generate a daily report from triage results
+solsoc triage alerts.json --format json --output results.json
+solsoc report results.json --period daily --output daily-report.html
+
+# Weekly report
+solsoc report results.json --period weekly --output weekly-report.html
 ```
 
 ### Export results
@@ -268,10 +491,11 @@ solsoc triage alerts.json --format html --output report.html
       "alert_title": "Brute force attack detected",
       "verdict": "TRUE_POSITIVE",
       "severity": "HIGH",
-      "reason": "15 failed SSH attempts in 30 seconds from an external IP is consistent with a real brute-force attack.",
+      "reasoning": "15 failed SSH attempts against root from a single external IP in 30 seconds is a textbook brute-force pattern. Root is a high-value target and the speed rules out human error. No benign explanation exists for this pattern from an external IP.",
+      "reason": "Rapid sequential SSH failures from an external IP against root is a clear automated brute-force attack.",
       "recommended_action": "Block the source IP at the firewall and review authentication logs for any successful logins.",
-      "confidence_score": 94,
-      "mitre_technique": "T1110 - Brute Force",
+      "confidence_score": 95,
+      "mitre_technique": "T1110.001 - Brute Force: Password Guessing",
       "provider": "anthropic",
       "error": null
     }
@@ -309,6 +533,13 @@ solsoc triage <source> [options]
 | `--output`, `-o` | Save to file (`.json` or `.html`) | stdout |
 | `--input-format` | Force `json` or `csv` (skips auto-detect) | auto |
 | `--batch`, `-b` | Alerts per batch | `10` |
+| `--filter` | Filter results: `verdict=TP`, `severity=HIGH` (repeatable) | none |
+| `--since` | Alerts from the last X time: `15h`, `8h`, `30m`, `2d` | none |
+| `--from` | Start of time range: `"8:00am"`, `"08:00"`, `"2026-09-10 8:00am"` | none |
+| `--to` | End of time range (same formats as `--from`) | none |
+| `--webhook`, `-w` | Slack/Teams webhook URL | env var |
+| `--no-ignore` | Skip `.solsocignore` filtering | off |
+| `--context` | Override org context for this run | config file |
 
 ---
 
@@ -322,14 +553,147 @@ solsoc pull <siem> [options]
 |---|---|---|
 | `siem` | `wazuh` \| `sentinel` \| `splunk` | required |
 | `--provider`, `-p` | `anthropic` \| `openai` \| `gemini` | `anthropic` |
-| `--limit`, `-l` | Max alerts to pull | `50` |
+| `--limit`, `-l` | Max alerts to pull from the SIEM | `100` |
 | `--batch`, `-b` | Alerts per triage batch | `10` |
 | `--format`, `-f` | `table` \| `json` \| `html` | `table` |
 | `--output`, `-o` | Save to file | stdout |
+| `--filter` | Filter results: `verdict=TP`, `severity=HIGH` (repeatable) | none |
+| `--since` | Alerts from the last X time: `15h`, `8h`, `30m`, `2d` | none |
+| `--from` | Start of time range | none |
+| `--to` | End of time range | none |
+| `--webhook`, `-w` | Slack/Teams webhook URL | env var |
+
+> **On `--limit`:** this controls how many alerts are fetched from the SIEM per run. For continuous monitoring, `solsoc watch` is more appropriate — it polls at a configurable interval and only processes new alerts, so there's never a large spike.
 
 **Wazuh / Splunk flags:** `--url`, `--username`, `--password`, `--no-verify-ssl`
 **Sentinel flags:** `--subscription-id`, `--resource-group`, `--workspace-name`, `--tenant-id`, `--client-id`, `--client-secret`
 **Splunk only:** `--query`, `-q`
+
+---
+
+### `solsoc explain`
+
+```
+solsoc explain <alert-id> [options]
+```
+
+Deep-dive investigation guide for a specific alert from a previous triage run.
+
+| Option | Description | Default |
+|---|---|---|
+| `alert-id` | Alert ID from a previous triage run | required |
+| `--from-file`, `-f` | JSON results file to look up the alert in | required |
+| `--provider`, `-p` | `anthropic` \| `openai` \| `gemini` | `anthropic` |
+
+```bash
+solsoc triage alerts.json --format json --output results.json
+solsoc explain wazuh-001 --from-file results.json
+```
+
+---
+
+### `solsoc watch`
+
+```
+solsoc watch <siem> [options]
+```
+
+Continuously monitor a SIEM and triage new alerts as they arrive. Press `Ctrl+C` to stop.
+
+| Option | Description | Default |
+|---|---|---|
+| `siem` | `wazuh` \| `sentinel` \| `splunk` | required |
+| `--provider`, `-p` | `anthropic` \| `openai` \| `gemini` | `anthropic` |
+| `--interval`, `-i` | Polling interval in seconds | `60` |
+| `--batch`, `-b` | Alerts per triage batch | `10` |
+| `--webhook`, `-w` | Webhook URL — auto-notifies on CRITICAL/HIGH TPs | none |
+
+Same SIEM-specific flags as `solsoc pull`.
+
+---
+
+### `solsoc report`
+
+```
+solsoc report <results-file> [options]
+```
+
+Generate a daily or weekly executive summary HTML report from a triage results file.
+
+| Option | Description | Default |
+|---|---|---|
+| `results-file` | JSON file from a previous triage run | required |
+| `--period` | `daily` \| `weekly` | `daily` |
+| `--output`, `-o` | Save HTML report to file | stdout |
+
+```bash
+solsoc triage alerts.json --format json --output results.json
+solsoc report results.json --period daily --output report.html
+```
+
+
+### `solsoc interactive`
+
+```
+solsoc interactive <source> [options]
+```
+
+| Option | Description | Default |
+|---|---|---|
+| `source` | Alert file (JSON/CSV) or `-` for stdin | required |
+| `--provider`, `-p` | `anthropic` \| `openai` \| `gemini` | `anthropic` |
+| `--input-format` | Force `json` or `csv` | auto |
+| `--output`, `-o` | Save analyst decisions to JSON file | `interactive_session.json` |
+| `--no-ignore` | Skip `.solsocignore` filtering | off |
+
+---
+
+### `solsoc schedule`
+
+```
+solsoc schedule <action> [siem] [options]
+```
+
+| Action | Description |
+|---|---|
+| `add <siem>` | Add a schedule for a SIEM |
+| `list` | Show all active schedules |
+| `stop <siem>` | Remove a schedule |
+| `stop --all` | Remove all schedules |
+
+| Option | Description |
+|---|---|
+| `--interval` | Relative interval: `6h`, `2h`, `30m` |
+| `--at` | Fixed times: `"8:00am,8:00pm"` or `"08:00,20:00"` |
+| `--provider`, `-p` | LLM provider | `anthropic` |
+| `--limit`, `-l` | Max alerts per run | `100` |
+| `--webhook`, `-w` | Webhook URL for notifications | |
+| `--email`, `-e` | Email address for notifications | |
+
+---
+
+### `solsoc stats`
+
+```
+solsoc stats [options]
+```
+
+| Option | Description |
+|---|---|
+| `--last`, `-l` | Show stats for the last N days |
+| `--siem`, `-s` | Filter by SIEM: `wazuh` \| `sentinel` \| `splunk` |
+
+---
+
+### `solsoc config`
+
+Manage your organization context configuration.
+
+```bash
+solsoc config           # re-run the setup wizard
+solsoc config --show    # show current configuration
+solsoc config --reset   # start the wizard from scratch
+```
 
 ---
 
@@ -338,6 +702,8 @@ solsoc pull <siem> [options]
 ```bash
 solsoc version
 ```
+
+---
 
 ---
 

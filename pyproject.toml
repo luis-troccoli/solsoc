@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "solsoc"
-version = "1.0.0"
+version = "1.5.0"
 description = "AI-powered SOC alert triage CLI — cut through the noise, surface what matters."
 readme = "README.md"
 license = { text = "MIT with Commons Clause" }
@@ -30,6 +30,7 @@ dependencies = [
     "jinja2>=3.1.0",
     "requests>=2.31.0",
     "urllib3>=2.0.0",
+    "tomli-w>=1.0.0",
 ]
 
 [project.scripts]
@@ -61,4 +62,4 @@ testpaths = ["tests"]
 line-length = 100
 
 [tool.ruff.lint]
-ignore = ["BLE001", "TRY203", "TRY004"]
+ignore = ["BLE001", "TRY203", "TRY004", "UP035", "UP045", "UP006", "B008", "SIM103", "DTZ007", "PLW1510", "S110", "SIM102"]

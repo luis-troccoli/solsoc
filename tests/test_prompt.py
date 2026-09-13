@@ -13,9 +13,15 @@ class TestSystemPrompt:
     def test_contains_mitre_format_example(self):
         assert "T1110" in SYSTEM_PROMPT
 
-    def test_contains_confidence_definitions(self):
-        assert "90-100" in SYSTEM_PROMPT
-        assert "0-29" in SYSTEM_PROMPT
+    def test_contains_reasoning_field(self):
+        assert '"reasoning"' in SYSTEM_PROMPT
+
+    def test_contains_temporal_context(self):
+        assert "off-hours" in SYSTEM_PROMPT.lower() or "timestamp" in SYSTEM_PROMPT.lower()
+
+    def test_contains_ambiguous_examples(self):
+        assert "Example 3" in SYSTEM_PROMPT
+        assert "Example 4" in SYSTEM_PROMPT
 
     def test_contains_verdict_definitions(self):
         assert "TRUE_POSITIVE" in SYSTEM_PROMPT
@@ -24,6 +30,10 @@ class TestSystemPrompt:
 
     def test_instructs_json_only(self):
         assert "JSON" in SYSTEM_PROMPT
+
+    def test_mitre_format_correct(self):
+        assert "<Name>" in SYSTEM_PROMPT
+        assert "<n>" not in SYSTEM_PROMPT
 
 
 class TestBuildUserPrompt:

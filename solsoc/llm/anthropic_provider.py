@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from solsoc.llm.base import LLMProvider
 from solsoc.triage.models import Alert, TriageResult
-from solsoc.triage.prompt import SYSTEM_PROMPT, build_user_prompt
+from solsoc.triage.prompt import SYSTEM_PROMPT
 
 
 class AnthropicProvider(LLMProvider):
@@ -19,7 +19,7 @@ class AnthropicProvider(LLMProvider):
                 model=self.model,
                 max_tokens=512,
                 system=SYSTEM_PROMPT,
-                messages=[{"role": "user", "content": build_user_prompt(alert)}],
+                messages=[{"role": "user", "content": self._build_prompt(alert)}],
             )
             raw_text = message.content[0].text
             return self._parse_response(alert, raw_text)

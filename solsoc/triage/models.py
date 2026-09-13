@@ -24,7 +24,8 @@ class TriageResult(BaseModel):
     alert_title: str
     verdict: Literal["TRUE_POSITIVE", "FALSE_POSITIVE", "NEEDS_REVIEW"]
     severity: Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL"]
-    reason: str                # one-line explanation of the verdict
+    reason: str                # one-line summary of the verdict
+    reasoning: str | None = None  # step-by-step reasoning from the LLM
     recommended_action: str    # what the analyst should do next
     confidence_score: int      # LLM confidence: 0–100
     mitre_technique: str | None = None  # e.g. "T1110 - Brute Force"
