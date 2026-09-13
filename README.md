@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/solsoc-logo.jpg" alt="SolSOC logo"/>
+  <img src="assets/solsoc-logo.jpg" alt="SolSOC logo" />
 </p>
 
 <h1 align="center">SolSOC</h1>
@@ -666,7 +666,7 @@ solsoc schedule <action> [siem] [options]
 | `--interval` | Relative interval: `6h`, `2h`, `30m` |
 | `--at` | Fixed times: `"8:00am,8:00pm"` or `"08:00,20:00"` |
 | `--provider`, `-p` | LLM provider | `anthropic` |
-| `--limit`, `-l` | Max alerts per run | `100` |
+| `--limit`, `-l` | Max alerts per run | `50` |
 | `--webhook`, `-w` | Webhook URL for notifications | |
 | `--email`, `-e` | Email address for notifications | |
 

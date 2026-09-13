@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import tomli_w
-import tomllib
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    try:
+        import tomllib
+    except ImportError:
+        import tomli as tomllib  # type: ignore[no-redef]
 from rich.console import Console
 from rich.prompt import Prompt
 
