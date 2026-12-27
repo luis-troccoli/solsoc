@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/solsoc-logo.jpg" alt="SolSOC logo" />
+  <img src="assets/solsoc-logo.jpg" alt="SolSOC logo" />
 </p>
 
 <h1 align="center">SolSOC</h1>
@@ -152,7 +152,7 @@ pip install -e .
 
 ## Configuration
 
-Create a `.env` file in the folder you run SolSOC from and add at least one API key. [`.env.example`](https://github.com/luis-troccoli/solsoc/blob/main/.env.example) lists every setting:
+Create a `.env` file in the folder you run SolSOC from and add at least one API key. [`.env.example`](.env.example) lists every setting:
 
 ```env
 ANTHROPIC_API_KEY="your_anthropic_key_here"
@@ -405,8 +405,7 @@ Instead of seeing 10 individual alerts, you see incidents. See the [correlation 
 
 Alerts are grouped when they share the same host or user within the time window. Each incident gets a combined LLM assessment that treats the alerts as one story, not individual events.
 
-> **Current limits:** `--correlate` works with `solsoc triage`, not with `pull` or `watch`. Correlation and the watchlist read the host and user from top-level fields such as `host`, `hostname`, `user` or `username`. Nested ones, such as Wazuh's `agent.name`, are not read yet.
-
+> `--correlate` works with `solsoc triage`, not with `pull` or `watch`. 
 ### Auto-tune — improve accuracy over time
 
 ```bash
@@ -473,8 +472,8 @@ solsoc schedule stop --all
 ```bash
 solsoc stats
 solsoc stats --last 7
-solsoc stats --siem WAZUH
-solsoc stats --last 30 --siem SENTINEL
+solsoc stats --siem wazuh
+solsoc stats --last 30 --siem sentinel
 ```
 
 ### Explain an alert
@@ -557,11 +556,11 @@ solsoc pull splunk \
 
 Wazuh alerts:
 
-![SolSOC terminal output — Wazuh](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/wazuh-report-screenshot.png)
+![SolSOC terminal output — Wazuh](assets/wazuh-report-screenshot.png)
 
 Sentinel alerts:
 
-![SolSOC terminal output — Sentinel](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/sentinel-report-screenshot.png)
+![SolSOC terminal output — Sentinel](assets/sentinel-report-screenshot.png)
 
 ### HTML report
 
@@ -569,7 +568,7 @@ Sentinel alerts:
 solsoc triage alerts.json --format html --output report.html
 ```
 
-![SolSOC HTML report](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/html-report-screenshot.png)
+![SolSOC HTML report](assets/html-report-screenshot.png)
 
 ### JSON
 
@@ -604,25 +603,25 @@ solsoc triage alerts.json --format html --output report.html
 
 **Alert correlation** (`--correlate`): related alerts grouped into incidents, each with one assessment.
 
-![Alert correlation](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/correlation-screenshot.png)
+![Alert correlation](assets/correlation-screenshot.png)
 
 **Executive briefing** (`--executive`): the same results in plain English.
 
-![Executive briefing](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/executive-briefing-screenshot.png)
+![Executive briefing](assets/executive-briefing-screenshot.png)
 
 **Watchlist** (`solsoc watchlist`): hosts and users ranked by confirmed threats.
 
-![Threat scores and watchlist](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/watchlist-screenshot.png)
+![Threat scores and watchlist](assets/watchlist-screenshot.png)
 
 **Attack patterns** (`solsoc patterns`): technique chains across separate triage sessions.
 
-![Attack pattern detection](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/patterns-screenshot.png)
+![Attack pattern detection](assets/patterns-screenshot.png)
 
 **REST API** (`solsoc serve`): interactive docs at `/docs`.
 
-![REST API docs](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/api-docs-screenshot.png)
+![REST API docs](assets/api-docs-screenshot.png)
 
-<sub>These five come from SolSOC 1.9.2 running on sample alerts from [`examples/`](https://github.com/luis-troccoli/solsoc/blob/main/examples). The verdicts, assessments and session dates in them are sample data, not output from a live model. The captures under [Output](#output) are from runs with Anthropic.</sub>
+<sub>These five come from SolSOC 1.9.2 running on sample alerts from [`examples/`](examples). The verdicts, assessments and session dates in them are sample data, not output from a live model. The captures under [Output](#output) are from runs with Anthropic.</sub>
 
 ---
 
@@ -761,7 +760,7 @@ solsoc watch wazuh sentinel splunk --interval 30
 | Option | Description |
 |---|---|
 | `--last`, `-l` | Show stats for the last N days |
-| `--siem`, `-s` | Filter by SIEM, in uppercase as it is stored: `WAZUH` \| `SENTINEL` \| `SPLUNK` |
+| `--siem`, `-s` | Filter by SIEM: `wazuh` \| `sentinel` \| `splunk` |
 
 ---
 
@@ -842,9 +841,9 @@ Costs vary by provider — Gemini Flash and GPT-4o Mini are significantly cheape
 
 ## Contributing
 
-Contributions are welcome — bug reports, feature suggestions, and code fixes. Read [`CONTRIBUTING.md`](https://github.com/luis-troccoli/solsoc/blob/main/CONTRIBUTING.md) before submitting a PR.
+Contributions are welcome — bug reports, feature suggestions, and code fixes. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before submitting a PR.
 
-By contributing, you agree to the Contributor License Agreement in [`LICENSE`](https://github.com/luis-troccoli/solsoc/blob/main/LICENSE).
+By contributing, you agree to the Contributor License Agreement in [`LICENSE`](LICENSE).
 
 ```bash
 git clone https://github.com/luis-troccoli/solsoc.git

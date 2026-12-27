@@ -115,7 +115,7 @@ def get_stats(
             where_clauses.append("s.run_at >= ?")
             params.append(cutoff)
         if siem:
-            where_clauses.append("s.siem = ?")
+            where_clauses.append("s.siem = ? COLLATE NOCASE")
             params.append(siem)
 
         where = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""

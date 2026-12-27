@@ -11,6 +11,9 @@ All notable changes to SolSOC are documented here.
 - **JSON parser** — reads Wazuh's native `alerts.json` (one object per line) and OpenSearch exports, and maps Wazuh rule levels to severities.
 - **REST API** — `POST /triage` and `POST /explain` rejected every request with a 422. `/health` reports the real version.
 - **`.env`** — read from the folder you run SolSOC in. A pip install only looked inside `site-packages`. `SOLSOC_API_KEY` and `SOLSOC_DB_PATH` set in `.env` now apply from the start; the API was open until its first triage.
+- **Correlation and watchlist** — hosts and users are read from nested fields, such as Wazuh's `agent.name` and `data.dstuser`. Wazuh alerts were never grouped or scored by host.
+- **`solsoc stats --siem`** — ignores upper and lower case.
+- **Gemini** — the default model is `gemini-3.8-flash` (was `gemini-1.5-flash`). `explain`, `--correlate` and `patterns` failed with Gemini and now work.
 
 ### Added
 - Connectors accept a `since` cursor (oldest first, so bursts larger than the limit are not skipped) and `test_connection()`.

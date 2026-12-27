@@ -1,12 +1,12 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-fancy-pypi-readme"]
 build-backend = "hatchling.build"
 
 [project]
 name = "solsoc"
 version = "1.9.2"
 description = "AI-powered SOC alert triage CLI — cut through the noise, surface what matters."
-readme = "README.md"
+dynamic = ["readme"]
 license = { text = "MIT with Commons Clause" }
 requires-python = ">=3.9"
 authors = [{ name = "Luis Troccoli", email = "ltrocc@gmail.com" }]
@@ -58,6 +58,21 @@ dev = [
     "eval-type-backport>=0.2.0",
     "fastapi>=0.110.0",
 ]
+
+# The README uses relative paths, which work locally and on GitHub. PyPI needs full links.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(src="|\]\()(assets/)'
+replacement = '\1https://raw.githubusercontent.com/luis-troccoli/solsoc/main/\2'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?:\./)?(examples|CONTRIBUTING|LICENSE|\.env)'
+replacement = '](https://github.com/luis-troccoli/solsoc/blob/main/\1'
 
 [tool.hatch.build]
 exclude = ["solsoc/dashboard"]

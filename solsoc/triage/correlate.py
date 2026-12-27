@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from solsoc.triage.entities import find_host, find_user
 from solsoc.triage.models import Alert, TriageResult
 
 
@@ -35,11 +36,9 @@ def _parse_timestamp(ts: str | None) -> datetime | None:
 
 def _extract_host(alert: Alert) -> str | None:
     """Extract hostname from alert fields."""
-    if alert.raw:
-        for key in ("hostname", "host", "agent.name", "computer", "device", "src_host", "dest_host"):
-            val = alert.raw.get(key)
-            if val and isinstance(val, str):
-                return val.lower()
+    host = find_host(alert.raw)
+    if host:
+        return host
     # Try to extract from title/description
     text = f"{alert.title or ''} {alert.description or ''}"
     match = re.search(r"\b([a-zA-Z0-9][-a-zA-Z0-9]*\.[a-zA-Z]{2,})\b", text)
@@ -50,11 +49,9 @@ def _extract_host(alert: Alert) -> str | None:
 
 def _extract_user(alert: Alert) -> str | None:
     """Extract username from alert fields."""
-    if alert.raw:
-        for key in ("user", "username", "user.name", "account", "actor", "src_user"):
-            val = alert.raw.get(key)
-            if val and isinstance(val, str) and val not in ("system", "SYSTEM", "-"):
-                return val.lower()
+    user = find_user(alert.raw)
+    if user:
+        return user
     text = f"{alert.title or ''} {alert.description or ''}"
     match = re.search(r"\b(?:user|account|actor)\s+([a-zA-Z0-9._@-]+)", text, re.IGNORECASE)
     if match:

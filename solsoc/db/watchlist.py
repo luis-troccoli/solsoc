@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from solsoc.db.store import get_db_path, init_db
+from solsoc.triage.entities import find_host, find_user
 
 # Points per severity
 _SEVERITY_POINTS = {
@@ -69,24 +70,6 @@ def update_scores(
         for alert in alerts:
             alert_by_id[alert.id] = alert
 
-    def _extract_host(result) -> str | None:
-        alert = alert_by_id.get(result.alert_id)
-        raw = getattr(alert, "raw", {}) or {}
-        for key in ("hostname", "host", "agent.name", "computer", "device"):
-            val = raw.get(key)
-            if val and isinstance(val, str):
-                return val.lower()
-        return None
-
-    def _extract_user(result) -> str | None:
-        alert = alert_by_id.get(result.alert_id)
-        raw = getattr(alert, "raw", {}) or {}
-        for key in ("username", "user", "user.name", "account", "actor"):
-            val = raw.get(key)
-            if val and isinstance(val, str) and val not in ("system", "SYSTEM", "-"):
-                return val.lower()
-        return None
-
     with sqlite3.connect(str(path)) as con:
         for result in results:
             if result.verdict != "TRUE_POSITIVE":
@@ -94,7 +77,8 @@ def update_scores(
 
             points = _SEVERITY_POINTS.get(result.severity, 5)
 
-            host = _extract_host(result)
+            raw = getattr(alert_by_id.get(result.alert_id), "raw", None)
+            host = find_host(raw)
             if host:
                 try:
                     con.execute(
@@ -106,7 +90,7 @@ def update_scores(
                 except Exception:
                     pass
 
-            user = _extract_user(result)
+            user = find_user(raw)
             if user:
                 try:
                     con.execute(
@@ -233,15 +217,11 @@ def get_watchlist_context(
 
     findings = []
     for alert in alerts:
-        raw = getattr(alert, "raw", {}) or {}
+        raw = getattr(alert, "raw", None)
         text = f"{alert.title or ''} {getattr(alert, 'description', '') or ''}"
 
         # Check raw fields
-        candidates = []
-        for key in ("hostname", "host", "agent.name", "username", "user", "user.name"):
-            val = raw.get(key, "")
-            if val and isinstance(val, str):
-                candidates.append(val.lower())
+        candidates = [name for name in (find_host(raw), find_user(raw)) if name]
 
         # Check text
         for word in re.findall(r"\b[\w.-]+\b", text):
