@@ -621,7 +621,7 @@ solsoc triage alerts.json --format html --output report.html
 
 ![REST API docs](assets/api-docs-screenshot.png)
 
-<sub>These five come from SolSOC 1.9.2 running on sample alerts from [`examples/`](examples). The verdicts, assessments and session dates in them are sample data, not output from a live model. The captures under [Output](#output) are from runs with Anthropic.</sub>
+<sub>These five come from SolSOC 2.0.0 running on sample alerts from [`examples/`](examples). The verdicts, assessments and session dates in them are sample data, not output from a live model. The captures under [Output](#output) are from runs with Anthropic.</sub>
 
 ---
 

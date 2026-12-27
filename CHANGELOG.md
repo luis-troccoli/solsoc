@@ -2,7 +2,7 @@
 
 All notable changes to SolSOC are documented here.
 
-## [1.9.2] — 2026-12-27
+## [2.0.0] — 2026-12-27
 
 ### Fixed
 - **Wazuh** — alerts are read from the Wazuh indexer (`wazuh-alerts-*`, port 9200). The server API on port 55000 does not expose alerts. **Update `WAZUH_URL`, `WAZUH_USER` and `WAZUH_PASSWORD` to your indexer's.**
