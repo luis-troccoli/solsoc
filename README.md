@@ -544,10 +544,12 @@ solsoc report results.json --period weekly --output weekly-report.html
 
 ```bash
 solsoc pull wazuh --limit 100
-solsoc pull wazuh --url https://wazuh.example.com:55000 --username wazuh-wui --password secret
-solsoc pull wazuh --url https://wazuh.example.com:55000 --format html --output report.html
-solsoc pull wazuh --url https://wazuh.example.com:55000 --no-verify-ssl
+solsoc pull wazuh --url https://wazuh.example.com:9200 --username indexer-user --password secret
+solsoc pull wazuh --url https://wazuh.example.com:9200 --format html --output report.html
+solsoc pull wazuh --url https://wazuh.example.com:9200 --no-verify-ssl
 ```
+
+Use the Wazuh **indexer** URL (port 9200) and an indexer user. The server API on port 55000 does not expose alerts.
 
 **Required:** `WAZUH_URL`, `WAZUH_USER`, `WAZUH_PASSWORD`
 **Optional:** `WAZUH_VERIFY_SSL` (default: `true`)

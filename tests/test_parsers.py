@@ -99,3 +99,40 @@ class TestAutoDetect:
     def test_invalid_raises(self):
         with pytest.raises(ValueError):
             detect_and_parse("this is not valid alert data at all!!!")
+
+
+# ── Real Wazuh formats (regression) ───────────────────────────────────────
+import json as _json
+
+_WAZUH_ALERT = {
+    "id": "1727000001.1", "timestamp": "2026-09-23T08:14:02Z",
+    "rule": {"id": "5710", "level": 10, "description": "sshd: Attempt to login using a non-existent user"},
+    "agent": {"id": "001", "name": "web-01"},
+    "manager": {"name": "wazuh-manager-prod"},
+    "full_log": "Failed password for invalid user admin from 185.220.101.4",
+    "data": {"srcip": "185.220.101.4"},
+}
+
+
+class TestWazuhRealFormats:
+    def test_title_severity_and_source_from_wazuh_fields(self):
+        a = JSONParser().parse(_json.dumps(_WAZUH_ALERT))[0]
+        assert a.title == "sshd: Attempt to login using a non-existent user"
+        assert a.severity == "HIGH"            # level 10
+        assert a.source == "Wazuh"             # not the manager hostname
+        assert "185.220.101.4" in (a.description or "")
+
+    def test_ndjson_alerts_file(self):
+        second = dict(_WAZUH_ALERT, id="2", rule={"id": "1", "level": 13, "description": "Rootkit detected"})
+        ndjson = _json.dumps(_WAZUH_ALERT) + "\n" + _json.dumps(second) + "\n"
+        alerts = JSONParser().parse(ndjson)
+        assert [a.severity for a in alerts] == ["HIGH", "CRITICAL"]  # levels 10, 13
+
+    def test_indexer_hits_export(self):
+        export = {"hits": {"total": {"value": 1}, "hits": [{"_id": "abc", "_source": {k: v for k, v in _WAZUH_ALERT.items() if k != "id"}}]}}
+        a = JSONParser().parse(_json.dumps(export))[0]
+        assert a.id == "abc" and a.source == "Wazuh" and a.title.startswith("sshd")
+
+    def test_level_mapping(self):
+        from solsoc.parsers.json_parser import _wazuh_level_to_severity as m
+        assert [m(2), m(5), m(9), m(11), m(15), m("x")] == ["INFORMATIONAL", "LOW", "MEDIUM", "HIGH", "CRITICAL", None]

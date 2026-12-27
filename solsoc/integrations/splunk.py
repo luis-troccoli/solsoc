@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import time
 import uuid
+from datetime import datetime
 
 import requests
 import urllib3
@@ -12,27 +12,32 @@ from solsoc.triage.models import Alert
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 _SEV_MAP = {
-    "critical": "CRITICAL",
-    "high": "HIGH",
-    "medium": "MEDIUM",
-    "low": "LOW",
-    "info": "INFORMATIONAL",
-    "informational": "INFORMATIONAL",
+    "critical": "CRITICAL", "high": "HIGH", "medium": "MEDIUM", "low": "LOW",
+    "info": "INFORMATIONAL", "informational": "INFORMATIONAL",
 }
 
-_DEFAULT_QUERY = 'search index=main sourcetype=alert earliest=-24h | head {limit}'
+# Splunk Enterprise Security notable events. Override for other setups.
+DEFAULT_QUERY = "search index=notable"
+
+
+def _to_epoch(ts: str) -> float | None:
+    try:
+        return datetime.fromisoformat(str(ts).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        try:
+            return float(ts)
+        except (TypeError, ValueError):
+            return None
 
 
 class SplunkIntegration(SIEMIntegration):
     """
-    Pulls alerts from the Splunk REST API via a search job.
+    Pulls alerts from the Splunk REST API with a oneshot search (results are
+    returned directly — no job polling), newest first, optionally since a time.
 
-    Credentials (env vars or constructor args):
-        SPLUNK_URL      — e.g. https://splunk.example.com:8089
-        SPLUNK_USER     — Splunk username
-        SPLUNK_PASSWORD — Splunk password
-        SPLUNK_QUERY    — SPL query (optional, has a sensible default)
-        SPLUNK_VERIFY_SSL — set to "false" to skip SSL verification (default: true)
+    Auth: username + password, or leave username empty and pass an
+    authentication token as the password (sent as a Bearer token).
+    Management port is usually 8089.
     """
 
     name = "splunk"
@@ -44,92 +49,69 @@ class SplunkIntegration(SIEMIntegration):
         password: str,
         query: str | None = None,
         verify_ssl: bool = True,
+        timeout: int = 120,
     ) -> None:
         self.url = url.rstrip("/")
         self.username = username
         self.password = password
-        self.query = query
+        self.query = (query or "").strip() or DEFAULT_QUERY
         self.verify_ssl = verify_ssl
+        self.timeout = timeout
 
-    def _auth(self) -> dict:
-        return {"username": self.username, "password": self.password}
+    def _auth_kwargs(self) -> dict:
+        if self.username:
+            return {"auth": (self.username, self.password)}
+        return {"headers": {"Authorization": f"Bearer {self.password}"}}
 
-    def fetch_alerts(self, limit: int = 50) -> list[Alert]:
-        spl = (self.query or _DEFAULT_QUERY).replace("{limit}", str(limit))
-
-        create_resp = requests.post(
-            f"{self.url}/services/search/jobs",
-            data={"search": spl, "output_mode": "json", "exec_mode": "normal"},
-            auth=(self.username, self.password),
-            verify=self.verify_ssl,
-            timeout=30,
+    def _request(self, method: str, path: str, **kw) -> dict:
+        resp = requests.request(
+            method, f"{self.url}{path}", verify=self.verify_ssl, timeout=self.timeout,
+            allow_redirects=False, **self._auth_kwargs(), **kw,
         )
-        create_resp.raise_for_status()
-        sid = create_resp.json()["sid"]
+        if resp.status_code == 401:
+            raise PermissionError("Splunk rejected the credentials (401).")
+        if resp.status_code == 404:
+            raise LookupError(f"Not found on Splunk: {path} (404). Is this the management port (usually 8089)?")
+        if resp.status_code >= 400:
+            msgs = []
+            try:
+                msgs = [m.get("text", "") for m in resp.json().get("messages", [])]
+            except ValueError:
+                pass
+            raise RuntimeError(f"Splunk error {resp.status_code}: {'; '.join(m for m in msgs if m) or resp.reason}")
+        return resp.json()
 
-        for _ in range(30):
-            status_resp = requests.get(
-                f"{self.url}/services/search/jobs/{sid}",
-                params={"output_mode": "json"},
-                auth=(self.username, self.password),
-                verify=self.verify_ssl,
-                timeout=15,
-            )
-            status_resp.raise_for_status()
-            dispatch_state = (
-                status_resp.json()
-                .get("entry", [{}])[0]
-                .get("content", {})
-                .get("dispatchState", "")
-            )
-            if dispatch_state == "DONE":
-                break
-            time.sleep(1)
+    def _spl(self, limit: int, oldest_first: bool = False) -> str:
+        q = self.query
+        if not (q.startswith("search ") or q.startswith("|")):
+            q = f"search {q}"
+        return f"{q} | sort 0 {'+' if oldest_first else '-'} _time | head {int(limit)}"
 
-        results_resp = requests.get(
-            f"{self.url}/services/search/jobs/{sid}/results",
-            params={"output_mode": "json", "count": limit},
-            auth=(self.username, self.password),
-            verify=self.verify_ssl,
-            timeout=30,
-        )
-        results_resp.raise_for_status()
-        items = results_resp.json().get("results", [])
-        return [self._normalize(item) for item in items]
+    def test_connection(self) -> dict:
+        info = self._request("GET", "/services/server/info", params={"output_mode": "json"})
+        content = ((info.get("entry") or [{}])[0].get("content") or {})
+        return {"cluster": content.get("serverName") or "splunk", "version": content.get("version"), "alerts": None}
+
+    def fetch_alerts(self, limit: int = 50, since: str | None = None) -> list[Alert]:
+        # Since a cursor: oldest first, so bursts larger than `limit` are drained, not skipped.
+        limit = max(1, min(int(limit), 500))
+        data = {"search": self._spl(limit, oldest_first=bool(since)), "exec_mode": "oneshot", "output_mode": "json", "count": limit}
+        epoch = _to_epoch(since) if since else None
+        data["earliest_time"] = f"{epoch + 0.001:.3f}" if epoch is not None else "-24h"
+        result = self._request("POST", "/services/search/jobs", data=data)
+        return [self._normalize(item) for item in result.get("results", [])]
 
     def _normalize(self, item: dict) -> Alert:
-        alert_id = (
-            item.get("_cd")
-            or item.get("event_id")
-            or item.get("id")
-            or str(uuid.uuid4())
-        )
-        title = (
-            item.get("title")
-            or item.get("alert_name")
-            or item.get("source")
-            or "Splunk Alert"
-        )
-        description = (
-            item.get("description")
-            or item.get("message")
-            or item.get("_raw")
-        )
-        raw_sev = str(
-            item.get("severity")
-            or item.get("urgency")
-            or item.get("risk_level")
-            or ""
-        ).lower()
-        severity = _SEV_MAP.get(raw_sev, "MEDIUM")
-        timestamp = item.get("_time") or item.get("timestamp")
-
+        alert_id = item.get("event_id") or item.get("_cd") or item.get("id") or str(uuid.uuid4())
+        title = item.get("rule_name") or item.get("search_name") or item.get("title") or item.get("alert_name") or item.get("source") or "Splunk Alert"
+        description = item.get("rule_description") or item.get("description") or item.get("message") or item.get("_raw")
+        raw_sev = str(item.get("urgency") or item.get("severity") or item.get("risk_level") or "").lower()
         return Alert(
             id=str(alert_id),
             title=title,
             description=description,
-            severity=severity,
+            severity=_SEV_MAP.get(raw_sev, "MEDIUM"),
             source="Splunk",
-            timestamp=timestamp,
+            timestamp=item.get("_time") or item.get("timestamp"),
             raw=item,
         )

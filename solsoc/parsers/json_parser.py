@@ -16,13 +16,18 @@ class JSONParser(BaseParser):
     """
 
     def parse(self, content: str) -> list[Alert]:
-        data = json.loads(content)
+        try:
+            data = json.loads(content)
+        except json.JSONDecodeError:
+            # Wazuh's native alerts.json is NDJSON: one JSON object per line
+            data = [json.loads(line) for line in content.splitlines() if line.strip()]
 
         # Normalize to list
         if isinstance(data, dict):
-            # Sentinel wraps alerts in {"value": [...]}
             if "value" in data and isinstance(data["value"], list):
-                items = data["value"]
+                items = data["value"]                      # Sentinel export
+            elif isinstance(data.get("hits"), dict) and isinstance(data["hits"].get("hits"), list):
+                items = data["hits"]["hits"]               # Wazuh indexer / OpenSearch export
             else:
                 items = [data]
         elif isinstance(data, list):
@@ -30,7 +35,16 @@ class JSONParser(BaseParser):
         else:
             raise ValueError("JSON content must be an object or array of alerts.")
 
-        return [self._normalize(item) for item in items]
+        return [self._normalize(self._unwrap(item)) for item in items if isinstance(item, dict)]
+
+    @staticmethod
+    def _unwrap(item: dict) -> dict:
+        """OpenSearch hits carry the alert in _source; keep _id as a fallback id."""
+        if isinstance(item.get("_source"), dict):
+            inner = dict(item["_source"])
+            inner.setdefault("id", item.get("_id"))
+            return inner
+        return item
 
     def _normalize(self, item: dict) -> Alert:
         # Try to detect and map common SIEM field names
@@ -40,11 +54,16 @@ class JSONParser(BaseParser):
 
         rule = item.get("rule")
         manager = item.get("manager")
+        is_wazuh = (
+            isinstance(rule, dict) and "level" in rule
+            and any(k in item for k in ("agent", "manager", "decoder"))
+        )
 
         title = (
             item.get("title")
             or item.get("AlertDisplayName")
             or (rule.get("name") if isinstance(rule, dict) else None)
+            or (rule.get("description") if isinstance(rule, dict) else None)   # Wazuh
             or item.get("name")
             or "Untitled Alert"
         )
@@ -59,17 +78,16 @@ class JSONParser(BaseParser):
             item.get("severity")
             or item.get("Severity")
             or item.get("level")
+            or (_wazuh_level_to_severity(rule.get("level")) if is_wazuh else None)
         )
 
         # Detect source SIEM
-        source = (
-            item.get("source")
-            or (manager.get("name") if isinstance(manager, dict) else None)
-        )
+        # manager.name is the Wazuh server's hostname, not the SIEM — don't use it as source
+        source = item.get("source") if isinstance(item.get("source"), str) else None
         if not source:
             if "SystemAlertId" in item or "WorkspaceSubscriptionId" in item:
                 source = "Microsoft Sentinel"
-            elif "agent" in item and "manager" in item:
+            elif is_wazuh:
                 source = "Wazuh"
 
         timestamp = (
@@ -87,3 +105,20 @@ class JSONParser(BaseParser):
             timestamp=str(timestamp) if timestamp else None,
             raw=item,
         )
+
+
+def _wazuh_level_to_severity(level) -> str | None:
+    """Wazuh rule level (0-15) -> severity. Shared by the file parser and the live connector."""
+    try:
+        lvl = int(level)
+    except (TypeError, ValueError):
+        return None
+    if lvl >= 13:
+        return "CRITICAL"
+    if lvl >= 10:
+        return "HIGH"
+    if lvl >= 7:
+        return "MEDIUM"
+    if lvl >= 4:
+        return "LOW"
+    return "INFORMATIONAL"
