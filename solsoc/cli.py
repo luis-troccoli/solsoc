@@ -87,6 +87,10 @@ def triage(
     webhook: Optional[str] = typer.Option(None, "--webhook", "-w", help="Webhook URL for Slack/Teams notification (or set SLACK_WEBHOOK_URL in .env)"),
     no_ignore: bool = typer.Option(False, "--no-ignore", help="Skip .solsocignore filtering"),
     context: Optional[str] = typer.Option(None, "--context", help="Override org context for this run (e.g. 'financial services, Azure-based')"),
+    executive: bool = typer.Option(False, "--executive", help="Output in plain English for CISOs and managers (no technical jargon)"),
+    ticket: Optional[str] = typer.Option(None, "--ticket", help="Create tickets for TRUE_POSITIVEs: jira | pagerduty | servicenow"),
+    correlate: bool = typer.Option(False, "--correlate", help="Group related alerts into incidents and generate a combined LLM assessment"),
+    correlate_window: int = typer.Option(15, "--correlate-window", help="Time window in minutes for alert correlation (default: 15)", min=1),
 ) -> None:
     """
     Triage a file of SIEM alerts using an LLM and report verdicts.
@@ -161,12 +165,45 @@ def triage(
         raise typer.Exit(code=1)
 
     report = run_triage(alerts, llm, batch_size=batch)
-    _apply_filters_and_output(report, format, output, filter, webhook)
+
+    if executive:
+        if output and output.endswith(".html"):
+            from solsoc.output.executive_output import render_executive
+            render_executive(report, output_path=output)
+            console.print(f"[dim]Executive briefing saved to: {output}[/dim]")
+        else:
+            from solsoc.output.executive_output import print_executive_terminal
+            print_executive_terminal(report)
+    else:
+        _apply_filters_and_output(report, format, output, filter, webhook)
+
+    if ticket:
+        from solsoc.ticketing import create_tickets
+        try:
+            tickets = create_tickets(report, provider=ticket)
+            if tickets:
+                console.print(f"\n[dim]Tickets created ({ticket}):[/dim]")
+                for t in tickets:
+                    console.print(f"  [green]✓[/green] {t['alert_title']} → {t.get('url') or t['ticket_id']}")
+            else:
+                console.print("[dim]No TRUE_POSITIVE results — no tickets created.[/dim]")
+        except Exception as exc:
+            console.print(f"[yellow]Ticket error:[/yellow] {exc}")
+
+    if correlate:
+        from solsoc.output.correlation_output import print_correlation_report
+        from solsoc.triage.correlate import correlate_alerts, enrich_incidents_with_llm
+        console.print(f"[dim]Correlating alerts (window: {correlate_window}m)...[/dim]")
+        incidents, uncorrelated = correlate_alerts(alerts, report.results, window_minutes=correlate_window)
+        if incidents:
+            console.print("[dim]Generating incident assessments...[/dim]")
+            incidents = enrich_incidents_with_llm(incidents, llm)
+        print_correlation_report(incidents, uncorrelated)
 
 
 @app.command()
 def pull(
-    siem: str = typer.Argument(..., help="SIEM to pull from: wazuh | sentinel | splunk"),
+    siems: List[str] = typer.Argument(..., help="SIEM(s) to pull from: wazuh sentinel splunk (space-separated for multiple)"),
     provider: str = typer.Option("anthropic", "--provider", "-p", help="LLM provider: anthropic | openai | gemini"),
     limit: int = typer.Option(100, "--limit", "-l", help="Max alerts to pull (default: 100)", min=1),
     batch: int = typer.Option(10, "--batch", "-b", help="Alerts per triage batch (default: 10)", min=1),
@@ -190,13 +227,13 @@ def pull(
     splunk_query: Optional[str] = typer.Option(None, "--query", "-q", help="[Splunk] SPL search query"),
 ) -> None:
     """
-    Pull alerts directly from a SIEM, triage them, and report verdicts.
+    Pull alerts directly from one or more SIEMs, triage them, and report verdicts.
 
     Examples:\n
       solsoc pull wazuh --since 15h\n
-      solsoc pull wazuh --limit 200 --filter verdict=TP\n
-      solsoc pull sentinel --from "8:00am" --to "4:00pm"\n
-      solsoc pull wazuh --webhook https://hooks.slack.com/...
+      solsoc pull wazuh sentinel splunk --limit 100\n
+      solsoc pull wazuh --filter verdict=TP --filter severity=CRITICAL\n
+      solsoc pull sentinel --from "8:00am" --to "4:00pm"
     """
     from solsoc.config import (
         get_provider,
@@ -208,10 +245,12 @@ def pull(
     from solsoc.triage.since import filter_since
     from solsoc.triage.timefilter import filter_by_time
 
-    siem = siem.lower()
-    if siem not in ("wazuh", "sentinel", "splunk"):
-        console.print(f"[bold red]Error:[/bold red] Unknown SIEM '{siem}'. Choose: wazuh | sentinel | splunk")
-        raise typer.Exit(code=1)
+    # Normalize and validate SIEM names
+    siem_names = [s.lower() for s in siems]
+    for s in siem_names:
+        if s not in ("wazuh", "sentinel", "splunk"):
+            console.print(f"[bold red]Error:[/bold red] Unknown SIEM '{s}'. Choose: wazuh | sentinel | splunk")
+            raise typer.Exit(code=1)
 
     try:
         llm = get_provider(provider)
@@ -219,20 +258,30 @@ def pull(
         console.print(f"[bold red]Provider error:[/bold red] {exc}")
         raise typer.Exit(code=1)
 
+    # Build integrations
+    integrations = []
     try:
-        if siem == "wazuh":
-            integration = get_wazuh_integration(url=wazuh_url, username=wazuh_user, password=wazuh_password, verify_ssl=not wazuh_no_verify if wazuh_url else None)
-        elif siem == "sentinel":
-            integration = get_sentinel_integration(subscription_id=sentinel_sub, resource_group=sentinel_rg, workspace_name=sentinel_ws, tenant_id=sentinel_tenant, client_id=sentinel_client, client_secret=sentinel_secret)
-        else:
-            integration = get_splunk_integration(url=wazuh_url, username=wazuh_user, password=wazuh_password, query=splunk_query, verify_ssl=not wazuh_no_verify if wazuh_url else None)
+        for s in siem_names:
+            if s == "wazuh":
+                integrations.append(get_wazuh_integration(url=wazuh_url, username=wazuh_user, password=wazuh_password, verify_ssl=not wazuh_no_verify if wazuh_url else None))
+            elif s == "sentinel":
+                integrations.append(get_sentinel_integration(subscription_id=sentinel_sub, resource_group=sentinel_rg, workspace_name=sentinel_ws, tenant_id=sentinel_tenant, client_id=sentinel_client, client_secret=sentinel_secret))
+            else:
+                integrations.append(get_splunk_integration(url=wazuh_url, username=wazuh_user, password=wazuh_password, query=splunk_query, verify_ssl=not wazuh_no_verify if wazuh_url else None))
     except ValueError as exc:
         console.print(f"[bold red]Configuration error:[/bold red] {exc}")
         raise typer.Exit(code=1)
 
-    console.print(f"[dim]Pulling up to {limit} alerts from [bold]{siem}[/bold]...[/dim]")
+    siem_label = " + ".join(s.upper() for s in siem_names)
+    console.print(f"[dim]Pulling up to {limit} alerts from [bold]{siem_label}[/bold]...[/dim]")
+
+    # Fetch — parallel if multiple SIEMs, direct if single
     try:
-        alerts = integration.fetch_alerts(limit=limit)
+        if len(integrations) == 1:
+            alerts = integrations[0].fetch_alerts(limit=limit)
+        else:
+            from solsoc.integrations.multi import fetch_all
+            alerts = fetch_all(integrations, limit=limit)
     except Exception as exc:
         console.print(f"[bold red]Fetch error:[/bold red] {exc}")
         raise typer.Exit(code=1)
@@ -258,7 +307,7 @@ def pull(
         raise typer.Exit(code=0)
 
     console.print(f"[dim]Pulled {len(alerts)} alert(s). Triaging with [bold]{provider}[/bold]...[/dim]")
-    report = run_triage(alerts, llm, batch_size=batch, siem=siem)
+    report = run_triage(alerts, llm, batch_size=batch, siem=siem_label)
     _apply_filters_and_output(report, format, output, filter, webhook)
 
 
@@ -317,7 +366,7 @@ def explain(
 
 @app.command()
 def watch(
-    siem: str = typer.Argument(..., help="SIEM to monitor: wazuh | sentinel | splunk"),
+    siems: List[str] = typer.Argument(..., help="SIEM(s) to monitor: wazuh sentinel splunk (space-separated for multiple)"),
     provider: str = typer.Option("anthropic", "--provider", "-p", help="LLM provider: anthropic | openai | gemini"),
     interval: int = typer.Option(60, "--interval", "-i", help="Polling interval in seconds (default: 60)", min=10),
     batch: int = typer.Option(10, "--batch", "-b", help="Alerts per triage batch (default: 10)", min=1),
@@ -335,12 +384,13 @@ def watch(
     splunk_query: Optional[str] = typer.Option(None, "--query", "-q", help="[Splunk] SPL search query"),
 ) -> None:
     """
-    Continuously monitor a SIEM and triage new alerts as they arrive. Press Ctrl+C to stop.
+    Continuously monitor one or more SIEMs and triage new alerts as they arrive. Press Ctrl+C to stop.
 
     Examples:\n
       solsoc watch wazuh --interval 60\n
-      solsoc watch sentinel --interval 120 --webhook https://hooks.slack.com/...\n
-      solsoc watch splunk --interval 30 --provider openai
+      solsoc watch wazuh sentinel --interval 120\n
+      solsoc watch sentinel --webhook https://hooks.slack.com/...\n
+      solsoc watch wazuh sentinel splunk --interval 30 --provider openai
     """
     from solsoc.config import (
         get_provider,
@@ -350,25 +400,33 @@ def watch(
     )
     from solsoc.triage.livefeed import run_live_feed
 
+    siem_names = [s.lower() for s in siems]
+    for s in siem_names:
+        if s not in ("wazuh", "sentinel", "splunk"):
+            console.print(f"[bold red]Error:[/bold red] Unknown SIEM '{s}'. Choose: wazuh | sentinel | splunk")
+            raise typer.Exit(code=1)
+
     try:
         llm = get_provider(provider)
     except ValueError as exc:
         console.print(f"[bold red]Provider error:[/bold red] {exc}")
         raise typer.Exit(code=1)
 
+    integrations = []
     try:
-        if siem == "wazuh":
-            integration = get_wazuh_integration(url=wazuh_url, username=wazuh_user, password=wazuh_password, verify_ssl=not wazuh_no_verify if wazuh_url else None)
-        elif siem == "sentinel":
-            integration = get_sentinel_integration(subscription_id=sentinel_sub, resource_group=sentinel_rg, workspace_name=sentinel_ws, tenant_id=sentinel_tenant, client_id=sentinel_client, client_secret=sentinel_secret)
-        else:
-            integration = get_splunk_integration(url=wazuh_url, username=wazuh_user, password=wazuh_password, query=splunk_query, verify_ssl=not wazuh_no_verify if wazuh_url else None)
+        for s in siem_names:
+            if s == "wazuh":
+                integrations.append(get_wazuh_integration(url=wazuh_url, username=wazuh_user, password=wazuh_password, verify_ssl=not wazuh_no_verify if wazuh_url else None))
+            elif s == "sentinel":
+                integrations.append(get_sentinel_integration(subscription_id=sentinel_sub, resource_group=sentinel_rg, workspace_name=sentinel_ws, tenant_id=sentinel_tenant, client_id=sentinel_client, client_secret=sentinel_secret))
+            else:
+                integrations.append(get_splunk_integration(url=wazuh_url, username=wazuh_user, password=wazuh_password, query=splunk_query, verify_ssl=not wazuh_no_verify if wazuh_url else None))
     except ValueError as exc:
         console.print(f"[bold red]Configuration error:[/bold red] {exc}")
         raise typer.Exit(code=1)
 
     run_live_feed(
-        integration=integration,
+        integrations=integrations,
         provider=llm,
         interval_seconds=interval,
         batch_size=batch,
@@ -412,6 +470,197 @@ def report(
         console.print(f"[dim]{period.capitalize()} report saved to: {output}[/dim]")
     else:
         sys.stdout.write(html)
+
+
+@app.command()
+def watchlist(
+    top: Optional[int] = typer.Option(None, "--top", "-n", help="Show only top N entities by score"),
+    host: Optional[str] = typer.Option(None, "--host", help="Show history for a specific host"),
+    user: Optional[str] = typer.Option(None, "--user", help="Show history for a specific user"),
+    days: int = typer.Option(30, "--last", "-l", help="Look back N days (default: 30)", min=1),
+    entity_type: Optional[str] = typer.Option(None, "--type", "-t", help="Filter by type: host | user"),
+) -> None:
+    """
+    Show threat scores and watchlist for hosts and users.
+
+    Entities accumulate scores from TRUE_POSITIVE triage results.
+    Scores decay over time — older findings contribute less.
+    Entities above the threshold appear on the watchlist.
+
+    Examples:\n
+      solsoc watchlist\n
+      solsoc watchlist --top 10\n
+      solsoc watchlist --host web-server-01\n
+      solsoc watchlist --user john.smith\n
+      solsoc watchlist --type host --last 7
+    """
+    from rich import box
+    from rich.table import Table
+
+    from solsoc.db.store import get_db_path
+    from solsoc.db.watchlist import (
+        WATCHLIST_THRESHOLD,
+        get_entity_history,
+        get_scores,
+    )
+
+    db_path = get_db_path()
+
+    # Show history for a specific entity
+    if host or user:
+        entity_name = host or user
+        history = get_entity_history(entity_name, db_path=db_path, days=days)
+        if not history:
+            console.print(f"[yellow]No history found for '{entity_name}' in the last {days} day(s).[/yellow]")
+            raise typer.Exit(code=0)
+
+        console.print()
+        console.rule(f"[bold blue]Threat history — {entity_name}[/bold blue]")
+        console.print()
+        for entry in history:
+            console.print(
+                f"  [dim]{entry['scored_at'][:19]}[/dim]  "
+                f"[red]{entry['severity']:<12}[/red]  "
+                f"+{entry['points']} pts  "
+                f"{entry['alert_title']}"
+            )
+        console.print()
+        return
+
+    # Show watchlist / scores
+    scores = get_scores(db_path=db_path, entity_type=entity_type, days=days, top=top)
+
+    if not scores:
+        console.print(
+            f"[yellow]No threat scores found for the last {days} day(s).[/yellow]\n"
+            "  Scores are built automatically from TRUE_POSITIVE triage results."
+        )
+        raise typer.Exit(code=0)
+
+    console.print()
+    console.rule("[bold blue]SolSOC — Threat Scores & Watchlist[/bold blue]")
+    console.print(
+        f"  [dim]Last {days} day(s) · "
+        f"Watchlist threshold: {WATCHLIST_THRESHOLD} pts · "
+        f"Scores decay over 30 days[/dim]\n"
+    )
+
+    t = Table(box=box.SIMPLE, show_header=True, header_style="bold blue", expand=True)
+    t.add_column("Entity", style="bold")
+    t.add_column("Type", style="dim")
+    t.add_column("Score", justify="right")
+    t.add_column("TPs", justify="right")
+    t.add_column("Last seen", style="dim")
+    t.add_column("Status", justify="center")
+
+    for s in scores:
+        status = "[bold red]🚨 WATCHLIST[/bold red]" if s["on_watchlist"] else "[dim]—[/dim]"
+        score_style = "bold red" if s["on_watchlist"] else "white"
+        last_seen = s["last_seen"].strftime("%Y-%m-%d %H:%M") if s["last_seen"] else "—"
+        t.add_row(
+            s["entity_name"],
+            s["entity_type"],
+            f"[{score_style}]{s['score']}[/{score_style}]",
+            str(s["tp_count"]),
+            last_seen,
+            status,
+        )
+
+    console.print(t)
+    watchlisted = sum(1 for s in scores if s["on_watchlist"])
+    if watchlisted:
+        console.print(
+            f"  [bold red]{watchlisted}[/bold red] entity(ies) on watchlist. "
+            f"SolSOC will flag these automatically in future triage runs.\n"
+        )
+
+
+@app.command()
+def patterns(
+    days: int = typer.Option(7, "--last", "-l", help="Look back N days for pattern detection (default: 7)", min=1),
+    provider: str = typer.Option("anthropic", "--provider", "-p", help="LLM provider for pattern assessment: anthropic | openai | gemini"),
+    min_techniques: int = typer.Option(2, "--min-techniques", help="Minimum distinct MITRE technique stages to flag a pattern", min=2),
+    min_sessions: int = typer.Option(2, "--min-sessions", help="Minimum separate triage sessions to flag a pattern", min=2),
+) -> None:
+    """
+    Detect multi-stage attack patterns across past triage sessions.
+
+    Analyzes your triage history in SQLite and looks for MITRE technique
+    progressions that suggest a coordinated attack campaign across time.
+
+    Examples:\n
+      solsoc patterns\n
+      solsoc patterns --last 14\n
+      solsoc patterns --last 30 --min-sessions 3
+    """
+    from solsoc.config import get_provider
+    from solsoc.db.store import get_db_path
+    from solsoc.output.patterns_output import print_patterns_report
+    from solsoc.triage.patterns import detect_patterns, enrich_patterns_with_llm
+
+    db_path = get_db_path()
+    if not db_path.exists():
+        console.print("[yellow]No triage history found. Run some triages first.[/yellow]")
+        raise typer.Exit(code=0)
+
+    console.print(f"[dim]Analyzing triage history for the last {days} day(s)...[/dim]")
+    detected = detect_patterns(db_path, days=days, min_techniques=min_techniques, min_sessions=min_sessions)
+
+    if detected:
+        console.print(f"[dim]Generating pattern assessments with {provider}...[/dim]")
+        try:
+            llm = get_provider(provider)
+            detected = enrich_patterns_with_llm(detected, llm)
+        except Exception as exc:
+            console.print(f"[yellow]LLM assessment skipped:[/yellow] {exc}")
+
+    print_patterns_report(detected, days=days)
+
+
+@app.command()
+def tune() -> None:
+    """
+    Analyze your triage override history and get actionable suggestions to improve accuracy.
+    Patterns where you consistently override the LLM are flagged — you decide whether to apply each fix.
+
+    Examples:\n
+      solsoc tune
+    """
+    from solsoc.triage.tune import run_tune
+    run_tune()
+
+
+@app.command()
+def serve(
+    host: str = typer.Option("127.0.0.1", "--host", help="Host to bind to"),
+    port: int = typer.Option(8080, "--port", "-p", help="Port to listen on"),
+    reload: bool = typer.Option(False, "--reload", help="Auto-reload on code changes (dev mode)"),
+) -> None:
+    """
+    Start the SolSOC REST API server.
+
+    Examples:\n
+      solsoc serve\n
+      solsoc serve --port 9000\n
+      solsoc serve --host 0.0.0.0 --port 8080
+    """
+    try:
+        import uvicorn
+    except ImportError:
+        console.print("[bold red]Error:[/bold red] API dependencies not installed. Run: pip install 'solsoc[api]'")
+        raise typer.Exit(code=1)
+
+    try:
+        from solsoc.api import create_app
+        create_app()  # validate it builds
+    except Exception as exc:
+        console.print(f"[bold red]API error:[/bold red] {exc}")
+        raise typer.Exit(code=1)
+
+    console.print(f"[bold blue]SolSOC API[/bold blue] running on http://{host}:{port}")
+    console.print(f"  Docs: [link]http://{host}:{port}/docs[/link]")
+    console.print("  Press Ctrl+C to stop.\n")
+    uvicorn.run("solsoc.api:create_app", host=host, port=port, reload=reload, factory=True)
 
 
 @app.command(name="config")

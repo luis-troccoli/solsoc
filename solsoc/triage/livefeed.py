@@ -51,16 +51,19 @@ def _format_result_line(result: TriageResult) -> Text:
     else:
         line.append(" " * 13)
 
-    line.append(f" — {result.alert_title}", style="bold" if result.verdict == "TRUE_POSITIVE" else "")
+    line.append(
+        f" — {result.alert_title}",
+        style="bold" if result.verdict == "TRUE_POSITIVE" else "",
+    )
 
-    if result.verdict == "TRUE_POSITIVE" or result.verdict == "NEEDS_REVIEW":
+    if result.verdict in ("TRUE_POSITIVE", "NEEDS_REVIEW"):
         line.append(f"\n{'':>10}  → {result.recommended_action}", style="dim")
 
     return line
 
 
 def run_live_feed(
-    integration: SIEMIntegration,
+    integrations: list[SIEMIntegration] | SIEMIntegration,
     provider: LLMProvider,
     interval_seconds: int = 60,
     batch_size: int = 10,
@@ -68,18 +71,22 @@ def run_live_feed(
     webhook_url: str | None = None,
 ) -> None:
     """
-    Continuously pull alerts from a SIEM, triage only the new ones,
-    and print compact notification lines as results arrive.
-    Press Ctrl+C to stop.
+    Continuously poll one or more SIEMs, triage new alerts, and print
+    compact notification lines as results arrive. Press Ctrl+C to stop.
     """
     from solsoc.triage.engine import run_triage
 
+    # Normalize to list
+    if isinstance(integrations, SIEMIntegration):
+        integrations = [integrations]
+
     seen_ids: set[str] = set()
+    siem_label = " + ".join(i.name for i in integrations)
 
     console.print()
     console.rule("[bold blue]SolSOC — Live Feed[/bold blue]")
     console.print(
-        f"  Monitoring [bold]{integration.name}[/bold] — "
+        f"  Monitoring [bold]{siem_label}[/bold] — "
         f"checking every [bold]{interval_seconds}s[/bold]. "
         f"Press [bold]Ctrl+C[/bold] to stop.\n"
     )
@@ -94,33 +101,36 @@ def run_live_feed(
     try:
         while True:
             try:
-                all_alerts: list[Alert] = integration.fetch_alerts(limit=100)
+                # Fetch from all SIEMs — parallel if multiple
+                if len(integrations) == 1:
+                    all_alerts: list[Alert] = integrations[0].fetch_alerts(limit=100)
+                else:
+                    from solsoc.integrations.multi import fetch_all
+                    all_alerts = fetch_all(integrations, limit=100)
+
                 new_alerts = [a for a in all_alerts if a.id not in seen_ids]
 
                 if new_alerts:
                     report = run_triage(
-                        new_alerts, provider,
+                        new_alerts,
+                        provider,
                         batch_size=batch_size,
                         save_to_db=True,
-                        siem=integration.name,
+                        siem=siem_label,
                     )
 
                     for result in report.results:
                         seen_ids.add(result.alert_id)
                         console.print(_format_result_line(result))
-
                         if on_result:
                             on_result(result)
 
-                    # Webhook on any TP
                     if webhook_url and report.true_positives > 0:
                         try:
                             from solsoc.notify import send_webhook
                             send_webhook(report, webhook_url=webhook_url)
                         except Exception as exc:
-                            console.print(
-                                f"  [dim yellow]Webhook error: {exc}[/dim yellow]"
-                            )
+                            console.print(f"  [dim yellow]Webhook error: {exc}[/dim yellow]")
                 else:
                     now = datetime.now(timezone.utc).strftime("%H:%M:%S")
                     console.print(

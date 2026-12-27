@@ -2,6 +2,77 @@
 
 All notable changes to SolSOC are documented here.
 
+## [1.9.1] — 2026-09-15
+
+### Added
+- **Threat scoring & watchlist (`solsoc watchlist`)** — every triage run automatically scores hosts and users based on TRUE_POSITIVE results. Scores decay over 30 days (exponential half-life). Entities above the threshold (100 pts) appear on the watchlist and are flagged automatically in future triage prompts: "web-01 is on the watchlist — threat score: 847 (12 TPs in the last 30 days)." Scoring: CRITICAL=100pts, HIGH=50pts, MEDIUM=20pts, LOW=5pts.
+
+```bash
+solsoc watchlist                    # all entities with scores
+solsoc watchlist --top 10           # top 10 most risky
+solsoc watchlist --host web-01      # history for a specific host
+solsoc watchlist --user john.smith  # history for a specific user
+solsoc watchlist --type host        # only hosts
+solsoc watchlist --last 7           # last 7 days only
+```
+
+- 13 new unit tests (229 total, all passing).
+
+## [1.9.0] — 2026-09-15
+
+### Added
+- **`solsoc patterns` — attack pattern detection** — analyzes triage history in SQLite and detects multi-stage attack progressions across separate sessions. Looks for MITRE technique chains that suggest coordinated campaigns (e.g. Initial Access → Lateral Movement → Exfiltration). Each detected pattern gets a narrative LLM assessment: "what happened, in what order, and what the attacker was likely trying to achieve." Requires at least 2 separate triage sessions and 2 distinct MITRE technique stages by default.
+
+```bash
+solsoc patterns                      # last 7 days
+solsoc patterns --last 14            # last 14 days
+solsoc patterns --last 30 --min-sessions 3
+```
+
+- 12 new unit tests (216 total, all passing).
+
+## [1.8.0] — 2026-09-15
+
+### Added
+- **Alert correlation (`--correlate`)** — groups related alerts into incidents based on shared host, user, and time window. Each incident gets a combined LLM assessment: "what is happening across these alerts as a whole" rather than individual verdicts. Use `--correlate-window N` to control the time window in minutes (default: 15). Output shows incidents as grouped panels with MITRE techniques, combined severity, and a single recommended action per incident. Uncorrelated alerts are shown separately.
+
+```bash
+solsoc triage alerts.json --correlate
+solsoc triage alerts.json --correlate --correlate-window 30
+solsoc pull wazuh --since 8h --correlate
+```
+
+- 16 new unit tests (204 total, all passing).
+
+## [1.7.2] — 2026-09-15
+
+### Added
+- **`Dockerfile` + `docker-compose.yml`** — production-ready deployment. Services included: `solsoc-api` (REST API on `:8080`), `solsoc-watch-wazuh`, `solsoc-watch-sentinel`, `solsoc-watch-splunk` (one container per SIEM), `solsoc-watch-multi` (Wazuh + Sentinel in a single container), and `n8n` (workflow automation connected to SolSOC API). All share a persistent SQLite volume.
+- **`.dockerignore`** — keeps image size minimal.
+- **`solsoc watch` multi-SIEM** — now accepts multiple SIEMs in one command: `solsoc watch wazuh sentinel --interval 60`. Fetches in parallel using the same `fetch_all` engine as `solsoc pull`.
+
+## [1.7.1] — 2026-09-15
+
+### Added
+- **`solsoc tune`** — analyzes your interactive triage history (SQLite) to detect patterns where you consistently override the LLM. For each pattern (minimum 3 occurrences), SolSOC suggests a concrete fix and asks Y/N before applying: FP patterns get a `.solsocignore` rule added automatically; escalation patterns get a context update suggestion. The more you use `solsoc interactive`, the better `solsoc tune` gets.
+- **API expanded (`solsoc serve`)** — new endpoints: `POST /explain` (deep-dive explanation for any alert), `GET /sessions` (list all past sessions), `GET /sessions/{id}` (results for a specific session), `DELETE /sessions/{id}` (delete a session). API key authentication via `X-API-Key` header — set `SOLSOC_API_KEY` in `.env` (leave blank for open localhost access).
+- 11 new unit tests (188 total, all passing).
+
+## [1.7.0] — 2026-09-15
+
+### Added
+- **Ticket export (#1)** (`--ticket jira|pagerduty|servicenow`) — automatically creates tickets for every TRUE_POSITIVE after triage. Each ticket includes verdict, severity, confidence, MITRE technique, reason, recommended action, and LLM reasoning. Credentials configured via `.env`. Works on both `triage` and `pull`.
+- **Multiple SIEMs in parallel (#5)** — `solsoc pull wazuh sentinel splunk` now accepts multiple SIEM names in one command. Alerts are fetched in parallel using `concurrent.futures`, deduplicated by ID, and triaged as a unified set.
+- **`solsoc serve` — REST API (#13)** — starts a local FastAPI server with Swagger UI at `/docs`. Endpoints: `POST /triage`, `GET /stats`, `GET /health`. Enables integration with n8n, Shuffle, Zapier, or any HTTP client. Install extras with `pip install 'solsoc[api]'`.
+- 11 new unit tests (177 total, all passing).
+
+## [1.6.0] — 2026-09-15
+
+### Added
+- **Threat intelligence auto-enrichment (#12)** — if `VIRUSTOTAL_API_KEY` and/or `ABUSEIPDB_API_KEY` are set in `.env`, SolSOC automatically extracts IPs, domains, and file hashes from each alert and queries the respective TI sources before sending the alert to the LLM. The enrichment context ("203.0.113.45 — AbuseIPDB: 89% confidence, 312 reports in last 30 days") is injected into the prompt, significantly improving verdict accuracy. No flag needed — just add the API keys. Both services have free tiers (VirusTotal: 4 req/min, AbuseIPDB: 1000 req/day).
+- **`--executive` flag (#10)** — generates a plain-English briefing instead of the technical triage table. No jargon, no alert IDs, no "TRUE_POSITIVE" — just "3 threats confirmed today, the most critical was an unauthorized access attempt on the payments server at 2am." Available in terminal output and as an HTML file (`--executive --output briefing.html`). Designed to be sent directly to a CISO or manager.
+- 20 new unit tests (166 total, all passing).
+
 ## [1.5.0] — 2026-09-13
 
 ### Added

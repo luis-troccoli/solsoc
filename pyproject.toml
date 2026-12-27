@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "solsoc"
-version = "1.5.0"
+version = "1.9.1"
 description = "AI-powered SOC alert triage CLI — cut through the noise, surface what matters."
 readme = "README.md"
 license = { text = "MIT with Commons Clause" }
@@ -42,9 +42,15 @@ sentinel = [
     "azure-mgmt-securityinsight>=2.0.0",
     "azure-identity>=1.15.0",
 ]
+api = [
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.29.0",
+]
 all-integrations = [
     "azure-mgmt-securityinsight>=2.0.0",
     "azure-identity>=1.15.0",
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.29.0",
 ]
 dev = [
     "pytest>=8.0.0",

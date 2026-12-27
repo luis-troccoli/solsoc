@@ -124,7 +124,7 @@ Alert: "New scheduled task created: WindowsUpdateHelper pointing to C:\\Users\\j
 
 
 def build_user_prompt(alert: Alert, context: str | None = None) -> str:
-    """Build the user-turn prompt for a single alert."""
+    """Build the user-turn prompt for a single alert, with auto TI enrichment."""
     lines = []
 
     if context:
@@ -146,5 +146,34 @@ def build_user_prompt(alert: Alert, context: str | None = None) -> str:
         lines.append(f"Description: {alert.description}")
     if alert.raw:
         lines.append(f"Raw alert data:\n{json.dumps(alert.raw, indent=2)}")
+
+    # Watchlist context — inject if host/user is on watchlist
+    try:
+        from solsoc.db.watchlist import get_watchlist_context
+        watchlist_ctx = get_watchlist_context([alert])
+        if watchlist_ctx:
+            lines.append(
+                f"\nWATCHLIST ALERT:\n{watchlist_ctx}\n"
+                f"This entity has a history of confirmed threats — treat with elevated suspicion."
+            )
+    except Exception:
+        pass  # Never let watchlist errors break triage
+
+    # Auto threat intelligence enrichment — runs if API keys are configured
+    alert_text = " ".join(filter(None, [
+        alert.title,
+        alert.description,
+        json.dumps(alert.raw) if alert.raw else None,
+    ]))
+    try:
+        from solsoc.enrichment import enrich_alert_text
+        enrichment = enrich_alert_text(alert_text)
+        if enrichment:
+            lines.append(
+                f"\nTHREAT INTELLIGENCE CONTEXT (from external sources):\n{enrichment}\n"
+                f"Use this data to inform your verdict — external reputation is strong evidence."
+            )
+    except Exception:
+        pass  # Never let enrichment errors break triage
 
     return "\n".join(lines)

@@ -66,8 +66,15 @@ def run_triage(
     if save_to_db and results:
         try:
             from solsoc.db.store import save_session
-            save_session(results, provider.name, siem=siem)
+            session_id = save_session(results, provider.name, siem=siem)
         except Exception:
-            pass  # Never let DB errors break triage
+            session_id = None
+            # Never let DB errors break triage
+
+        try:
+            from solsoc.db.watchlist import update_scores
+            update_scores(results, alerts=alerts, session_id=session_id)
+        except Exception:
+            pass  # Never let watchlist errors break triage
 
     return report

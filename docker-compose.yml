@@ -1,0 +1,119 @@
+# SolSOC — Docker Compose
+# https://github.com/luis-troccoli/solsoc
+#
+# Usage:
+#   cp .env.example .env        # add your API keys
+#   docker compose up solsoc-api                    # REST API only
+#   docker compose up solsoc-watch-wazuh            # watch Wazuh
+#   docker compose up solsoc-watch-wazuh solsoc-watch-sentinel  # watch multiple
+#   docker compose up                               # full stack (API + n8n)
+
+x-solsoc-base: &solsoc-base
+  build: .
+  env_file: .env
+  volumes:
+    - solsoc-data:/data
+  restart: unless-stopped
+
+services:
+
+  # ── REST API ──────────────────────────────────────────────────────────────────
+  # Exposes SolSOC as an HTTP service on port 8080
+  # Swagger UI: http://localhost:8080/docs
+  solsoc-api:
+    <<: *solsoc-base
+    container_name: solsoc-api
+    ports:
+      - "8080:8080"
+    command: ["python", "-m", "solsoc", "serve", "--host", "0.0.0.0", "--port", "8080"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── Live monitoring — Wazuh ───────────────────────────────────────────────────
+  # Polls Wazuh every 60s and triages new alerts as they arrive
+  # Requires: WAZUH_URL, WAZUH_USER, WAZUH_PASSWORD in .env
+  solsoc-watch-wazuh:
+    <<: *solsoc-base
+    container_name: solsoc-watch-wazuh
+    command:
+      - python
+      - -m
+      - solsoc
+      - watch
+      - wazuh
+      - --interval
+      - "60"
+
+  # ── Live monitoring — Microsoft Sentinel ──────────────────────────────────────
+  # Requires: SENTINEL_SUBSCRIPTION_ID, SENTINEL_RESOURCE_GROUP,
+  #           SENTINEL_WORKSPACE_NAME in .env
+  solsoc-watch-sentinel:
+    <<: *solsoc-base
+    container_name: solsoc-watch-sentinel
+    command:
+      - python
+      - -m
+      - solsoc
+      - watch
+      - sentinel
+      - --interval
+      - "60"
+
+  # ── Live monitoring — Splunk ──────────────────────────────────────────────────
+  # Requires: SPLUNK_URL, SPLUNK_USER, SPLUNK_PASSWORD in .env
+  solsoc-watch-splunk:
+    <<: *solsoc-base
+    container_name: solsoc-watch-splunk
+    command:
+      - python
+      - -m
+      - solsoc
+      - watch
+      - splunk
+      - --interval
+      - "60"
+
+  # ── Live monitoring — Wazuh + Sentinel (single container) ────────────────────
+  # One container monitoring two SIEMs in parallel
+  solsoc-watch-multi:
+    <<: *solsoc-base
+    container_name: solsoc-watch-multi
+    command:
+      - python
+      - -m
+      - solsoc
+      - watch
+      - wazuh
+      - sentinel
+      - --interval
+      - "60"
+
+  # ── n8n — workflow automation ─────────────────────────────────────────────────
+  # Connects to SolSOC API via HTTP for scheduled pulls, ticket creation, etc.
+  # UI: http://localhost:5678
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: solsoc-n8n
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - NODE_ENV=production
+      - WEBHOOK_URL=http://localhost:5678/
+    volumes:
+      - n8n-data:/home/node/.n8n
+    depends_on:
+      solsoc-api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  solsoc-data:
+    driver: local
+  n8n-data:
+    driver: local
