@@ -1,0 +1,23 @@
+name: Publish to PyPI
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write  # PyPI trusts this workflow, so no token is stored
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install build -e ".[dev]"
+      - run: pytest tests/ -q
+      - name: Check that the tag matches the package version
+        run: test "v$(python -c 'import solsoc; print(solsoc.__version__)')" = "$GITHUB_REF_NAME"
+      - run: python -m build
+      - uses: pypa/gh-action-pypi-publish@release/v1
