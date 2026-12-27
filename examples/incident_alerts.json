@@ -1,0 +1,61 @@
+[
+  {
+    "id": "inc-001",
+    "title": "SQL injection attempt",
+    "description": "UNION SELECT payload in POST /api/search from 203.0.113.45, answered with HTTP 200",
+    "severity": "high",
+    "source": "WAF",
+    "timestamp": "2026-09-14T14:02:10Z",
+    "host": "web-server-01",
+    "src_ip": "203.0.113.45"
+  },
+  {
+    "id": "inc-002",
+    "title": "Web shell written to upload folder",
+    "description": "The web server process created an executable script in /var/www/uploads four minutes after a SQL injection alert",
+    "severity": "critical",
+    "source": "EDR",
+    "timestamp": "2026-09-14T14:06:31Z",
+    "host": "web-server-01"
+  },
+  {
+    "id": "inc-003",
+    "title": "Unusual outbound connection",
+    "description": "First connection ever seen from this host to 198.51.100.77 on port 443, 12 KB sent",
+    "severity": "medium",
+    "source": "Firewall",
+    "timestamp": "2026-09-14T14:11:05Z",
+    "host": "web-server-01",
+    "dest_ip": "198.51.100.77"
+  },
+  {
+    "id": "inc-004",
+    "title": "SSH login from web tier to database",
+    "description": "Interactive SSH session opened with a service account from web-server-01, not seen in the last 90 days",
+    "severity": "medium",
+    "source": "SIEM",
+    "timestamp": "2026-09-14T14:15:48Z",
+    "host": "db-prod-01",
+    "user": "svc-web"
+  },
+  {
+    "id": "inc-005",
+    "title": "Large database export to external IP",
+    "description": "Full table dump followed by 2.3 GB sent to 198.51.100.77",
+    "severity": "critical",
+    "source": "DLP",
+    "timestamp": "2026-09-14T14:21:19Z",
+    "host": "db-prod-01",
+    "user": "svc-web",
+    "dest_ip": "198.51.100.77"
+  },
+  {
+    "id": "inc-006",
+    "title": "Antivirus definition update",
+    "description": "Definitions updated to the latest version, no detections",
+    "severity": "informational",
+    "source": "EDR",
+    "timestamp": "2026-09-14T14:22:00Z",
+    "host": "build-agent-02"
+  }
+]

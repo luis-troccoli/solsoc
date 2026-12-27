@@ -21,6 +21,10 @@ SolSOC is an open-source CLI that takes a batch of SIEM alerts, sends each one t
 
 No vendor lock-in. No enterprise license. You bring your own API key.
 
+![SolSOC HTML triage report](assets/html-report-screenshot.png)
+
+**[Quick start](#quick-start)** · **[Screenshots](#screenshots)** · **[Configuration](#configuration)** · **[Usage](#usage)** · **[SIEM integrations](#siem-integrations)** · **[Command reference](#command-reference)**
+
 ---
 
 ## The problem
@@ -72,19 +76,44 @@ SolSOC brings the same capability to any team, for free, regardless of which SIE
 
 ---
 
+## Screenshots
+
+**Alert correlation** (`--correlate`): related alerts grouped into incidents, each with one assessment.
+
+![Alert correlation](assets/correlation-screenshot.png)
+
+**Executive briefing** (`--executive`): the same results in plain English.
+
+![Executive briefing](assets/executive-briefing-screenshot.png)
+
+**Watchlist** (`solsoc watchlist`): hosts and users ranked by confirmed threats.
+
+![Threat scores and watchlist](assets/watchlist-screenshot.png)
+
+**Attack patterns** (`solsoc patterns`): technique chains across separate triage sessions.
+
+![Attack pattern detection](assets/patterns-screenshot.png)
+
+**REST API** (`solsoc serve`): interactive docs at `/docs`.
+
+![REST API docs](assets/api-docs-screenshot.png)
+
+<sub>These five come from SolSOC 1.9.2 running on sample alerts from [`examples/`](examples). The verdicts, assessments and session dates in them are sample data, not output from a live model. The HTML report above and the terminal captures under [Output](#output) are from runs with Anthropic.</sub>
+
+---
+
 ## Quick start
 
 ```bash
-pip install solsoc
-```
-
-```bash
+git clone https://github.com/luis-troccoli/solsoc.git
+cd solsoc
+pip install -e .
 cp .env.example .env
 # Edit .env and add your API key
 ```
 
 ```bash
-solsoc triage alerts.json
+solsoc triage examples/wazuh_alerts.json
 ```
 
 That's it.
@@ -93,23 +122,27 @@ That's it.
 
 ## Installation
 
-### From PyPI (recommended)
+SolSOC needs Python 3.9 or later. It is installed from GitHub; it is not on PyPI yet.
+
+### CLI
 
 ```bash
-pip install solsoc
+pip install "git+https://github.com/luis-troccoli/solsoc.git"
 ```
 
-### Microsoft Sentinel extras
+### With the REST API
 
 ```bash
-pip install "solsoc[sentinel]"
+pip install "solsoc[api] @ git+https://github.com/luis-troccoli/solsoc.git"
 ```
 
-### REST API extras
+### With Azure CLI sign-in for Microsoft Sentinel
 
 ```bash
-pip install "solsoc[api]"
+pip install "solsoc[sentinel] @ git+https://github.com/luis-troccoli/solsoc.git"
 ```
+
+Only needed if you sign in to Sentinel with `az login`. A service principal works without it.
 
 ### Docker
 
@@ -137,13 +170,7 @@ Swagger UI: `http://localhost:8080/docs` · n8n editor: `http://localhost:5678`
 
 All containers share a persistent SQLite volume — `solsoc stats` sees data from every container.
 
-### From source
-
-```bash
-git clone https://github.com/luis-troccoli/solsoc.git
-cd solsoc
-pip install -e .
-```
+To work on the code, see [Contributing](#contributing).
 
 ---
 
@@ -292,7 +319,7 @@ No flags needed — if the keys are present, enrichment runs automatically. SolS
 solsoc triage alerts.json --ticket jira
 
 # PagerDuty
-solsoc pull wazuh --since 8h --ticket pagerduty
+solsoc triage alerts.json --ticket pagerduty
 
 # ServiceNow
 solsoc triage alerts.json --ticket servicenow
@@ -329,12 +356,11 @@ solsoc watch sentinel --interval 120 --webhook https://hooks.slack.com/services/
 ### REST API
 
 ```bash
-pip install "solsoc[api]"
 solsoc serve                 # http://localhost:8080
 solsoc serve --port 9000     # custom port
 ```
 
-Open `http://localhost:8080/docs` for interactive Swagger UI.
+Needs the `api` extra (see [Installation](#installation)). Open `http://localhost:8080/docs` for interactive Swagger UI.
 
 | Method | Path | Description |
 |---|---|---|
@@ -367,18 +393,9 @@ solsoc watchlist --user john.smith    # history for a specific user
 solsoc watchlist --type host --last 7 # hosts only, last 7 days
 ```
 
-```
-SolSOC — Threat Scores & Watchlist
-Last 30 days · Watchlist threshold: 100 pts · Scores decay over 30 days
+See the [watchlist screenshot](#screenshots).
 
-Entity          Type    Score   TPs   Last seen            Status
-web-server-01   host    847     12    2026-09-14 14:22     🚨 WATCHLIST
-db-prod-01      host    420      6    2026-09-13 09:11     🚨 WATCHLIST
-john.smith      user    310      4    2026-09-12 22:45     🚨 WATCHLIST
-jump-host-01    host     45      1    2026-09-10 08:30     —
-```
-
-Watchlisted entities are automatically flagged in future triage prompts — the LLM receives context like "web-server-01 is on the watchlist — threat score: 847 (12 TPs in the last 30 days)" before analyzing any new alert involving that entity.
+Watchlisted entities are automatically flagged in future triage prompts — the LLM receives context like "web-server-01 is on the watchlist — threat score: 150 (2 TRUE_POSITIVE(s) in the last 30 days)" before analyzing any new alert involving that entity.
 
 ### Attack pattern detection
 
@@ -391,25 +408,7 @@ solsoc patterns --last 14
 solsoc patterns --last 30 --min-sessions 3
 ```
 
-SolSOC analyzes your triage history and looks for MITRE technique progressions that suggest a coordinated attack campaign across time:
-
-```
-⚠️  Pattern #1 — Credential Theft and Lateral Movement
-   Sessions: 3 | Alerts: 8 | Severity: HIGH
-   Time span: 2026-09-08 14:22 → 2026-09-09 02:15 UTC (11h 53m)
-
-  MITRE technique chain:
-   T1190 - Exploit Public-Facing Application
-  → T1078 - Valid Accounts
-  → T1021 - Remote Services
-
-  📋 Assessment: An attacker exploited a public-facing service to gain
-  initial access, obtained valid credentials, and moved laterally across
-  three hosts over ~12 hours. This matches a classic persistence pattern.
-
-  → Investigate all involved hosts. Check for persistence mechanisms
-  and review all outbound connections from the affected systems.
-```
+SolSOC analyzes your triage history and looks for MITRE technique progressions that suggest a coordinated attack campaign across time. See the [patterns screenshot](#screenshots).
 
 Requires at least 2 separate triage sessions and 2 distinct MITRE technique stages.
 
@@ -422,26 +421,15 @@ solsoc triage alerts.json --correlate
 # Custom time window (default: 15 minutes)
 solsoc triage alerts.json --correlate --correlate-window 30
 
-# Works with pull too
-solsoc pull wazuh --since 8h --correlate
+# Try it on the sample incident
+solsoc triage examples/incident_alerts.json --correlate
 ```
 
-Instead of seeing 10 individual alerts, you see incidents:
-
-```
-🔗 Incident #1 — 3 alerts correlated
-   Host: web-server-01 | Window: 14:22 → 14:35 UTC
-─────────────────────────────────────────────────────
-  🚨 TRUE_POSITIVE  CRITICAL — SQL injection attempt
-  🚨 TRUE_POSITIVE  HIGH     — Privilege escalation detected
-  ⚠️  NEEDS_REVIEW  HIGH     — Unusual outbound connection
-
-  📋 Assessment: Attacker gained initial access via SQL injection,
-  escalated privileges, and established outbound C2 communication.
-  → Isolate web-server-01 immediately and preserve memory for forensics.
-```
+Instead of seeing 10 individual alerts, you see incidents. See the [correlation screenshot](#screenshots).
 
 Alerts are grouped when they share the same host or user within the time window. Each incident gets a combined LLM assessment that treats the alerts as one story, not individual events.
+
+> **Current limits:** `--correlate` works with `solsoc triage`, not with `pull` or `watch`. Correlation and the watchlist read the host and user from top-level fields such as `host`, `hostname`, `user` or `username`. Nested ones, such as Wazuh's `agent.name`, are not read yet.
 
 ### Auto-tune — improve accuracy over time
 
@@ -509,8 +497,8 @@ solsoc schedule stop --all
 ```bash
 solsoc stats
 solsoc stats --last 7
-solsoc stats --siem wazuh
-solsoc stats --last 30 --siem sentinel
+solsoc stats --siem WAZUH
+solsoc stats --last 30 --siem SENTINEL
 ```
 
 ### Explain an alert
@@ -567,7 +555,7 @@ solsoc pull sentinel \
 ```
 
 **Required:** `SENTINEL_SUBSCRIPTION_ID`, `SENTINEL_RESOURCE_GROUP`, `SENTINEL_WORKSPACE_NAME`
-**Optional:** `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`
+**Service principal:** `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`. Without them SolSOC uses your `az login` session, which needs the `sentinel` extra.
 
 ---
 
@@ -583,7 +571,7 @@ solsoc pull splunk \
 ```
 
 **Required:** `SPLUNK_URL`, `SPLUNK_USER`, `SPLUNK_PASSWORD`
-**Optional:** `SPLUNK_QUERY`, `SPLUNK_VERIFY_SSL`
+**Optional:** `SPLUNK_QUERY` (default: `search index=notable`, the Enterprise Security notable events), `SPLUNK_VERIFY_SSL`
 
 ---
 
@@ -605,7 +593,7 @@ Sentinel alerts:
 solsoc triage alerts.json --format html --output report.html
 ```
 
-![SolSOC HTML report](assets/html-report-screenshot.png)
+The result is the report at the [top of this page](#solsoc).
 
 ### JSON
 
@@ -642,6 +630,7 @@ solsoc triage alerts.json --format html --output report.html
 solsoc triage examples/wazuh_alerts.json
 solsoc triage examples/splunk_alerts.csv
 solsoc triage examples/sentinel_alerts.json
+solsoc triage examples/incident_alerts.json --correlate
 ```
 
 ---
@@ -687,7 +676,6 @@ solsoc triage examples/sentinel_alerts.json
 | `--from` | Start of time range | none |
 | `--to` | End of time range | none |
 | `--webhook`, `-w` | Slack/Teams webhook URL | env var |
-| `--ticket` | Create tickets for TPs: `jira` \| `pagerduty` \| `servicenow` | none |
 
 > **On `--limit`:** controls how many alerts are fetched per run. For continuous monitoring, `solsoc watch` is more appropriate.
 
@@ -771,7 +759,7 @@ solsoc watch wazuh sentinel splunk --interval 30
 | Option | Description |
 |---|---|
 | `--last`, `-l` | Show stats for the last N days |
-| `--siem`, `-s` | Filter by SIEM: `wazuh` \| `sentinel` \| `splunk` |
+| `--siem`, `-s` | Filter by SIEM, in uppercase as it is stored: `WAZUH` \| `SENTINEL` \| `SPLUNK` |
 
 ---
 
@@ -818,7 +806,7 @@ Analyzes `solsoc interactive` history and suggests `.solsocignore` rules for pat
 | `--port`, `-p` | Port to listen on | `8080` |
 | `--reload` | Auto-reload on code changes (dev mode) | off |
 
-Requires `pip install "solsoc[api]"`. Set `SOLSOC_API_KEY` in `.env` for authentication.
+Requires the `api` extra (see [Installation](#installation)). Set `SOLSOC_API_KEY` in `.env` for authentication.
 
 ---
 
@@ -875,4 +863,3 @@ For commercial licensing: ltrocc@gmail.com
 
 *Built by [Luis Troccoli](https://github.com/luis-troccoli) — Cloud Security Engineer / DevSecOps.*
 *If SolSOC saves you time, give it a ⭐ — it helps others find it.*
-*Check out [SolSOC](https://github.com/luis-troccoli/solsoc).*
