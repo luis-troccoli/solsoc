@@ -6,6 +6,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel as APIModel
 
+import solsoc.config  # noqa: F401 — loads .env, so SOLSOC_API_KEY applies from the first request
 from solsoc import __version__
 
 try:

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import os
 
-from dotenv import load_dotenv
+from dotenv import find_dotenv, load_dotenv
 
 from solsoc.llm.base import LLMProvider
 
+load_dotenv(find_dotenv(usecwd=True))  # the user's folder: a pip install lives in site-packages
 load_dotenv()
 
 PROVIDERS = ("anthropic", "openai", "gemini")

@@ -15,7 +15,6 @@ classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Intended Audience :: Information Technology",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Topic :: Security",
 ]
@@ -59,6 +58,9 @@ dev = [
     "eval-type-backport>=0.2.0",
     "fastapi>=0.110.0",
 ]
+
+[tool.hatch.build]
+exclude = ["solsoc/dashboard"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["solsoc"]

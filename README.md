@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/solsoc-logo.jpg" alt="SolSOC logo" />
+  <img src="https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/solsoc-logo.jpg" alt="SolSOC logo" />
 </p>
 
 <h1 align="center">SolSOC</h1>
@@ -20,10 +20,6 @@
 SolSOC is an open-source CLI that takes a batch of SIEM alerts, sends each one to an LLM of your choice, and returns a structured verdict: **TRUE_POSITIVE**, **FALSE_POSITIVE**, or **NEEDS_REVIEW** — with a severity assessment, a one-line reason, and a recommended next action.
 
 No vendor lock-in. No enterprise license. You bring your own API key.
-
-![SolSOC HTML triage report](assets/html-report-screenshot.png)
-
-**[Quick start](#quick-start)** · **[Screenshots](#screenshots)** · **[Configuration](#configuration)** · **[Usage](#usage)** · **[SIEM integrations](#siem-integrations)** · **[Command reference](#command-reference)**
 
 ---
 
@@ -76,44 +72,20 @@ SolSOC brings the same capability to any team, for free, regardless of which SIE
 
 ---
 
-## Screenshots
-
-**Alert correlation** (`--correlate`): related alerts grouped into incidents, each with one assessment.
-
-![Alert correlation](assets/correlation-screenshot.png)
-
-**Executive briefing** (`--executive`): the same results in plain English.
-
-![Executive briefing](assets/executive-briefing-screenshot.png)
-
-**Watchlist** (`solsoc watchlist`): hosts and users ranked by confirmed threats.
-
-![Threat scores and watchlist](assets/watchlist-screenshot.png)
-
-**Attack patterns** (`solsoc patterns`): technique chains across separate triage sessions.
-
-![Attack pattern detection](assets/patterns-screenshot.png)
-
-**REST API** (`solsoc serve`): interactive docs at `/docs`.
-
-![REST API docs](assets/api-docs-screenshot.png)
-
-<sub>These five come from SolSOC 1.9.2 running on sample alerts from [`examples/`](examples). The verdicts, assessments and session dates in them are sample data, not output from a live model. The HTML report above and the terminal captures under [Output](#output) are from runs with Anthropic.</sub>
-
----
-
 ## Quick start
 
 ```bash
-git clone https://github.com/luis-troccoli/solsoc.git
-cd solsoc
-pip install -e .
-cp .env.example .env
-# Edit .env and add your API key
+pip install solsoc
+```
+
+Create a file named `.env` in the folder you will run SolSOC from, with your API key:
+
+```env
+ANTHROPIC_API_KEY="your_anthropic_key_here"
 ```
 
 ```bash
-solsoc triage examples/wazuh_alerts.json
+solsoc triage alerts.json
 ```
 
 That's it.
@@ -122,24 +94,22 @@ That's it.
 
 ## Installation
 
-SolSOC needs Python 3.9 or later. It is installed from GitHub; it is not on PyPI yet.
-
-### CLI
+### From PyPI (recommended)
 
 ```bash
-pip install "git+https://github.com/luis-troccoli/solsoc.git"
+pip install solsoc
 ```
 
-### With the REST API
+### REST API extras
 
 ```bash
-pip install "solsoc[api] @ git+https://github.com/luis-troccoli/solsoc.git"
+pip install "solsoc[api]"
 ```
 
-### With Azure CLI sign-in for Microsoft Sentinel
+### Microsoft Sentinel extras
 
 ```bash
-pip install "solsoc[sentinel] @ git+https://github.com/luis-troccoli/solsoc.git"
+pip install "solsoc[sentinel]"
 ```
 
 Only needed if you sign in to Sentinel with `az login`. A service principal works without it.
@@ -170,13 +140,19 @@ Swagger UI: `http://localhost:8080/docs` · n8n editor: `http://localhost:5678`
 
 All containers share a persistent SQLite volume — `solsoc stats` sees data from every container.
 
-To work on the code, see [Contributing](#contributing).
+### From source
+
+```bash
+git clone https://github.com/luis-troccoli/solsoc.git
+cd solsoc
+pip install -e .
+```
 
 ---
 
 ## Configuration
 
-Copy `.env.example` to `.env` and add at least one API key:
+Create a `.env` file in the folder you run SolSOC from and add at least one API key. [`.env.example`](https://github.com/luis-troccoli/solsoc/blob/main/.env.example) lists every setting:
 
 ```env
 ANTHROPIC_API_KEY="your_anthropic_key_here"
@@ -581,11 +557,11 @@ solsoc pull splunk \
 
 Wazuh alerts:
 
-![SolSOC terminal output — Wazuh](assets/wazuh-report-screenshot.png)
+![SolSOC terminal output — Wazuh](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/wazuh-report-screenshot.png)
 
 Sentinel alerts:
 
-![SolSOC terminal output — Sentinel](assets/sentinel-report-screenshot.png)
+![SolSOC terminal output — Sentinel](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/sentinel-report-screenshot.png)
 
 ### HTML report
 
@@ -593,7 +569,7 @@ Sentinel alerts:
 solsoc triage alerts.json --format html --output report.html
 ```
 
-The result is the report at the [top of this page](#solsoc).
+![SolSOC HTML report](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/html-report-screenshot.png)
 
 ### JSON
 
@@ -621,6 +597,32 @@ The result is the report at the [top of this page](#solsoc).
   ]
 }
 ```
+
+---
+
+## Screenshots
+
+**Alert correlation** (`--correlate`): related alerts grouped into incidents, each with one assessment.
+
+![Alert correlation](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/correlation-screenshot.png)
+
+**Executive briefing** (`--executive`): the same results in plain English.
+
+![Executive briefing](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/executive-briefing-screenshot.png)
+
+**Watchlist** (`solsoc watchlist`): hosts and users ranked by confirmed threats.
+
+![Threat scores and watchlist](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/watchlist-screenshot.png)
+
+**Attack patterns** (`solsoc patterns`): technique chains across separate triage sessions.
+
+![Attack pattern detection](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/patterns-screenshot.png)
+
+**REST API** (`solsoc serve`): interactive docs at `/docs`.
+
+![REST API docs](https://raw.githubusercontent.com/luis-troccoli/solsoc/main/assets/api-docs-screenshot.png)
+
+<sub>These five come from SolSOC 1.9.2 running on sample alerts from [`examples/`](https://github.com/luis-troccoli/solsoc/blob/main/examples). The verdicts, assessments and session dates in them are sample data, not output from a live model. The captures under [Output](#output) are from runs with Anthropic.</sub>
 
 ---
 
@@ -840,9 +842,9 @@ Costs vary by provider — Gemini Flash and GPT-4o Mini are significantly cheape
 
 ## Contributing
 
-Contributions are welcome — bug reports, feature suggestions, and code fixes. Read [`CONTRIBUTING.md`](./CONTRIBUTING.md) before submitting a PR.
+Contributions are welcome — bug reports, feature suggestions, and code fixes. Read [`CONTRIBUTING.md`](https://github.com/luis-troccoli/solsoc/blob/main/CONTRIBUTING.md) before submitting a PR.
 
-By contributing, you agree to the Contributor License Agreement in [`LICENSE`](./LICENSE).
+By contributing, you agree to the Contributor License Agreement in [`LICENSE`](https://github.com/luis-troccoli/solsoc/blob/main/LICENSE).
 
 ```bash
 git clone https://github.com/luis-troccoli/solsoc.git

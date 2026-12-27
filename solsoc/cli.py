@@ -7,6 +7,8 @@ from typing import List, Optional
 import typer
 from rich.console import Console
 
+import solsoc.config  # noqa: F401 — loads .env before any command reads it
+
 app = typer.Typer(
     name="solsoc",
     help="SolSOC — AI-powered SOC alert triage. Cut through the noise, surface what matters.",

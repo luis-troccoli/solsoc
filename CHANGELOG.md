@@ -10,6 +10,7 @@ All notable changes to SolSOC are documented here.
 - **Splunk** — oneshot search instead of job polling. The default query is now `search index=notable` (Enterprise Security), and `{limit}` is no longer replaced in custom queries: the limit is added for you.
 - **JSON parser** — reads Wazuh's native `alerts.json` (one object per line) and OpenSearch exports, and maps Wazuh rule levels to severities.
 - **REST API** — `POST /triage` and `POST /explain` rejected every request with a 422. `/health` reports the real version.
+- **`.env`** — read from the folder you run SolSOC in. A pip install only looked inside `site-packages`. `SOLSOC_API_KEY` and `SOLSOC_DB_PATH` set in `.env` now apply from the start; the API was open until its first triage.
 
 ### Added
 - Connectors accept a `since` cursor (oldest first, so bursts larger than the limit are not skipped) and `test_connection()`.
