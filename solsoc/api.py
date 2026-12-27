@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import os
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Optional
+
+from pydantic import BaseModel as APIModel
+
+from solsoc import __version__
 
 try:
     from fastapi import Depends, FastAPI, HTTPException, Security
     from fastapi.security import APIKeyHeader
-    from pydantic import BaseModel as APIModel
     _FASTAPI_AVAILABLE = True
 except ImportError:
     _FASTAPI_AVAILABLE = False
@@ -15,11 +18,65 @@ except ImportError:
 _API_KEY_HEADER = "X-API-Key"
 
 
+# Module level on purpose: with postponed annotations FastAPI can't resolve models defined
+# inside create_app(), and reads the request body as a query parameter (422 on every call).
+class AlertInput(APIModel):
+    id: str
+    title: str
+    description: Optional[str] = None
+    severity: Optional[str] = None
+    source: Optional[str] = None
+    timestamp: Optional[str] = None
+    raw: dict[str, Any] = {}
+
+
+class TriageRequest(APIModel):
+    alerts: list[AlertInput]
+    provider: str = "anthropic"
+
+
+class TriageResultOut(APIModel):
+    alert_id: str
+    alert_title: str
+    verdict: str
+    severity: str
+    reason: str
+    reasoning: Optional[str] = None
+    recommended_action: str
+    confidence_score: int
+    mitre_technique: Optional[str] = None
+    provider: str
+    error: Optional[str] = None
+
+
+class TriageResponse(APIModel):
+    total: int
+    true_positives: int
+    false_positives: int
+    needs_review: int
+    provider: str
+    session_id: Optional[int] = None
+    results: list[TriageResultOut]
+
+
+class ExplainRequest(APIModel):
+    alert_id: str
+    alert_title: str
+    verdict: str
+    severity: str
+    reason: str
+    reasoning: Optional[str] = None
+    recommended_action: str
+    confidence_score: int
+    mitre_technique: Optional[str] = None
+    provider: str = "anthropic"
+
+
 def _get_api_key_dependency():
     """Return the API key dependency — skipped if no key is configured."""
     api_key_header = APIKeyHeader(name=_API_KEY_HEADER, auto_error=False)
 
-    def verify(key: str | None = Security(api_key_header)):
+    def verify(key: Optional[str] = Security(api_key_header)):
         configured = os.getenv("SOLSOC_API_KEY")
         if not configured:
             return  # no key configured — open access (localhost use)
@@ -40,61 +97,12 @@ def create_app():
             "Set `SOLSOC_API_KEY` in `.env` to require authentication via `X-API-Key` header. "
             "If not set, the API is open (suitable for localhost use)."
         ),
-        version="1.7.0",
+        version=__version__,
         docs_url="/docs",
         redoc_url="/redoc",
     )
 
     auth = _get_api_key_dependency()
-
-    # ── Models ──────────────────────────────────────────────────────────────────
-
-    class AlertInput(APIModel):
-        id: str
-        title: str
-        description: str | None = None
-        severity: str | None = None
-        source: str | None = None
-        timestamp: str | None = None
-        raw: dict[str, Any] = {}
-
-    class TriageRequest(APIModel):
-        alerts: list[AlertInput]
-        provider: str = "anthropic"
-
-    class TriageResultOut(APIModel):
-        alert_id: str
-        alert_title: str
-        verdict: str
-        severity: str
-        reason: str
-        reasoning: str | None = None
-        recommended_action: str
-        confidence_score: int
-        mitre_technique: str | None = None
-        provider: str
-        error: str | None = None
-
-    class TriageResponse(APIModel):
-        total: int
-        true_positives: int
-        false_positives: int
-        needs_review: int
-        provider: str
-        session_id: int | None = None
-        results: list[TriageResultOut]
-
-    class ExplainRequest(APIModel):
-        alert_id: str
-        alert_title: str
-        verdict: str
-        severity: str
-        reason: str
-        reasoning: str | None = None
-        recommended_action: str
-        confidence_score: int
-        mitre_technique: str | None = None
-        provider: str = "anthropic"
 
     # ── Endpoints ───────────────────────────────────────────────────────────────
 
@@ -103,7 +111,7 @@ def create_app():
         """Check if the SolSOC API is running."""
         return {
             "status": "ok",
-            "version": "1.7.0",
+            "version": __version__,
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
@@ -282,7 +290,7 @@ def create_app():
             raise HTTPException(status_code=500, detail=str(exc))
 
     @app.get("/stats")
-    def stats(last: int | None = None, siem: str | None = None, _=Depends(auth)):
+    def stats(last: Optional[int] = None, siem: Optional[str] = None, _=Depends(auth)):
         """
         Aggregated triage statistics from all past sessions.
 

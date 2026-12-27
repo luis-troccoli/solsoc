@@ -53,7 +53,6 @@ class JSONParser(BaseParser):
         )
 
         rule = item.get("rule")
-        manager = item.get("manager")
         is_wazuh = (
             isinstance(rule, dict) and "level" in rule
             and any(k in item for k in ("agent", "manager", "decoder"))

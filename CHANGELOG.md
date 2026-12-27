@@ -9,6 +9,7 @@ All notable changes to SolSOC are documented here.
 - **Microsoft Sentinel** — incidents come from the Azure REST API (`2024-03-01`) instead of the SDK, newest first, with clear errors for missing roles and wrong workspaces.
 - **Splunk** — oneshot search instead of job polling. The default query is now `search index=notable` (Enterprise Security), and `{limit}` is no longer replaced in custom queries: the limit is added for you.
 - **JSON parser** — reads Wazuh's native `alerts.json` (one object per line) and OpenSearch exports, and maps Wazuh rule levels to severities.
+- **REST API** — `POST /triage` and `POST /explain` rejected every request with a 422. `/health` reports the real version.
 
 ### Added
 - Connectors accept a `since` cursor (oldest first, so bursts larger than the limit are not skipped) and `test_connection()`.

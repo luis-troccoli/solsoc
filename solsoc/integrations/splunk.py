@@ -83,7 +83,7 @@ class SplunkIntegration(SIEMIntegration):
 
     def _spl(self, limit: int, oldest_first: bool = False) -> str:
         q = self.query
-        if not (q.startswith("search ") or q.startswith("|")):
+        if not q.startswith(("search ", "|")):
             q = f"search {q}"
         return f"{q} | sort 0 {'+' if oldest_first else '-'} _time | head {int(limit)}"
 
