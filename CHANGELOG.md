@@ -13,6 +13,7 @@ All notable changes to SolSOC are documented here.
 - **`.env`** — read from the folder you run SolSOC in. A pip install only looked inside `site-packages`. `SOLSOC_API_KEY` and `SOLSOC_DB_PATH` set in `.env` now apply from the start; the API was open until its first triage.
 - **Correlation and watchlist** — hosts and users are read from nested fields, such as Wazuh's `agent.name` and `data.dstuser`. Wazuh alerts were never grouped or scored by host.
 - **`solsoc stats --siem`** — ignores upper and lower case.
+- **Sentinel extra and Docker image** — both failed to install because they asked for an Azure package version that does not exist. SolSOC no longer needs that package.
 - **Gemini** — the default model is `gemini-3.8-flash` (was `gemini-1.5-flash`). `explain`, `--correlate` and `patterns` failed with Gemini and now work.
 
 ### Added

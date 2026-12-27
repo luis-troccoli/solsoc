@@ -75,7 +75,7 @@ SolSOC brings the same capability to any team, for free, regardless of which SIE
 ## Quick start
 
 ```bash
-pip install solsoc
+pip install https://github.com/luis-troccoli/solsoc/archive/refs/heads/main.zip
 ```
 
 Create a file named `.env` in the folder you will run SolSOC from, with your API key:
@@ -94,19 +94,23 @@ That's it.
 
 ## Installation
 
-### From PyPI (recommended)
+### With pip (recommended)
 
 ```bash
-pip install solsoc
+pip install https://github.com/luis-troccoli/solsoc/archive/refs/heads/main.zip
 ```
 
 ### REST API extras
+
+After installing SolSOC:
 
 ```bash
 pip install "solsoc[api]"
 ```
 
 ### Microsoft Sentinel extras
+
+After installing SolSOC:
 
 ```bash
 pip install "solsoc[sentinel]"
